@@ -1,0 +1,230 @@
+{% extends 'base.html' %}
+{% block title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div class="patient-form-page">
+<div class="page-header">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1">
+                <li class="breadcrumb-item"><a href="{% url 'lista_pacientes' %}">Pacientes</a></li>
+                {% if paciente %}<li class="breadcrumb-item"><a href="{% url 'detalhe_paciente' paciente.pk %}">{{ paciente.nome }}</a></li>{% endif %}
+                <li class="breadcrumb-item active">{{ titulo }}</li>
+            </ol>
+        </nav>
+        <h1>{{ titulo }}</h1>
+    </div>
+    {% if paciente %}
+    <a href="{% url 'detalhe_paciente' paciente.pk %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Voltar
+    </a>
+    {% else %}
+    <a href="{% url 'lista_pacientes' %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Voltar
+    </a>
+    {% endif %}
+</div>
+
+<form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+
+    <!-- Dados Pessoais -->
+    <div class="card mb-4">
+        <div class="card-header">Dados Pessoais</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.nome.id_for_label }}">{{ form.nome.label }} *</label>
+                    {{ form.nome }}
+                    {{ form.nome.errors }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ form.data_nascimento.id_for_label }}">{{ form.data_nascimento.label }} *</label>
+                    {{ form.data_nascimento }}
+                    {{ form.data_nascimento.errors }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ form.sexo.id_for_label }}">{{ form.sexo.label }} *</label>
+                    {{ form.sexo }}
+                    {{ form.sexo.errors }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ form.cpf.id_for_label }}">{{ form.cpf.label }}</label>
+                    {{ form.cpf }}
+                    <div id="cpf-status" class="form-text" role="status" aria-live="polite"></div>
+                    {{ form.cpf.errors }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ form.rg.id_for_label }}">{{ form.rg.label }}</label>
+                    {{ form.rg }}
+                    {{ form.rg.errors }}
+                </div>
+                {% if form.tipo_sanguineo %}
+                <div class="col-md-2">
+                    <label class="form-label" for="{{ form.tipo_sanguineo.id_for_label }}">{{ form.tipo_sanguineo.label }}</label>
+                    {{ form.tipo_sanguineo }}
+                    {{ form.tipo_sanguineo.errors }}
+                </div>
+                {% endif %}
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.telefone.id_for_label }}">{{ form.telefone.label }} *</label>
+                    {{ form.telefone }}
+                    {{ form.telefone.errors }}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+                    {{ form.email }}
+                    {{ form.email.errors }}
+                </div>
+                <div class="col-12"><h2 class="h6 mt-2 mb-0">Endereço</h2></div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.cep.id_for_label }}">{{ form.cep.label }}</label>
+                    <div class="input-group">
+                        {{ form.cep }}
+                        <button type="button" id="buscar-cep" class="btn btn-outline-primary">Buscar endereço</button>
+                    </div>
+                    {{ form.cep.errors }}
+                    <div id="cep-status" class="form-text" role="status" aria-live="polite"></div>
+                </div>
+                {% if paciente.endereco %}
+                <div class="col-12">
+                    <div class="alert alert-info mb-0">
+                        <strong>Endereço anterior:</strong> {{ paciente.endereco|linebreaksbr }}
+                        <div class="small mt-1">Confira o endereço anterior ao preencher os campos abaixo.</div>
+                    </div>
+                </div>
+                {% endif %}
+                <div class="w-100 m-0" aria-hidden="true"></div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.cidade.id_for_label }}">{{ form.cidade.label }}</label>
+                    {{ form.cidade }}
+                    {{ form.cidade.errors }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ form.estado.id_for_label }}">{{ form.estado.label }}</label>
+                    {{ form.estado }}
+                    {{ form.estado.errors }}
+                </div>
+                <div class="w-100 m-0" aria-hidden="true"></div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.bairro.id_for_label }}">{{ form.bairro.label }}</label>
+                    {{ form.bairro }}
+                    {{ form.bairro.errors }}
+                </div>
+                <div class="w-100 m-0" aria-hidden="true"></div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.rua.id_for_label }}">{{ form.rua.label }}</label>
+                    {{ form.rua }}
+                    {{ form.rua.errors }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ form.numero.id_for_label }}">{{ form.numero.label }}</label>
+                    {{ form.numero }}
+                    {{ form.numero.errors }}
+                </div>
+                <div class="w-100 m-0" aria-hidden="true"></div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.complemento.id_for_label }}">{{ form.complemento.label }} (opcional)</label>
+                    {{ form.complemento }}
+                    {{ form.complemento.errors }}
+                </div>
+                <div class="w-100 m-0" aria-hidden="true"></div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.foto.id_for_label }}">{{ form.foto.label }}</label>
+                    <div class="photo-control">
+                        {{ form.foto }}
+                        <span class="photo-button" aria-hidden="true">Procurar…</span>
+                        <span id="foto-nome" class="photo-name" aria-live="polite">{% if paciente.foto %}Manter foto atual{% else %}Nenhum arquivo selecionado.{% endif %}</span>
+                    </div>
+                    {{ form.foto.errors }}
+                    {% if paciente and paciente.foto %}
+                    <div class="mt-2">
+                        <img src="{% url 'foto_paciente' paciente.pk %}" class="paciente-avatar" alt="Foto atual">
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Responsável -->
+    <div class="card mb-4">
+        <div class="card-header">Responsável Legal</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label" for="{{ form.nome_responsavel.id_for_label }}">{{ form.nome_responsavel.label }} *</label>
+                    {{ form.nome_responsavel }}
+                    {{ form.nome_responsavel.errors }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ form.parentesco_responsavel.id_for_label }}">{{ form.parentesco_responsavel.label }} *</label>
+                    {{ form.parentesco_responsavel }}
+                    {{ form.parentesco_responsavel.errors }}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.telefone_responsavel.id_for_label }}">{{ form.telefone_responsavel.label }} *</label>
+                    {{ form.telefone_responsavel }}
+                    {{ form.telefone_responsavel.errors }}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.email_responsavel.id_for_label }}">{{ form.email_responsavel.label }}</label>
+                    {{ form.email_responsavel }}
+                    {{ form.email_responsavel.errors }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if form.diagnostico %}
+    <!-- Informações de Saúde -->
+    <div class="card mb-4">
+        <div class="card-header">Informações de Saúde</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label" for="{{ form.diagnostico.id_for_label }}">{{ form.diagnostico.label }}</label>
+                    {{ form.diagnostico }}
+                    {{ form.diagnostico.errors }}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.alergias.id_for_label }}">{{ form.alergias.label }}</label>
+                    {{ form.alergias }}
+                    {{ form.alergias.errors }}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.medicamentos.id_for_label }}">{{ form.medicamentos.label }}</label>
+                    {{ form.medicamentos }}
+                    {{ form.medicamentos.errors }}
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="{{ form.observacoes.id_for_label }}">{{ form.observacoes.label }}</label>
+                    {{ form.observacoes }}
+                    {{ form.observacoes.errors }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% endif %}
+    {% if form.errors %}
+    <div class="alert alert-danger mb-4">
+        <strong>Não foi possível salvar.</strong> Confira os erros indicados abaixo dos campos.
+        {{ form.non_field_errors }}
+        {{ form.errors.errors }}
+    </div>
+    {% endif %}
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary px-4">
+            <i class="bi bi-check-lg me-1"></i> Salvar Paciente
+        </button>
+        {% if paciente %}
+        <a href="{% url 'detalhe_paciente' paciente.pk %}" class="btn btn-outline-secondary">Cancelar</a>
+        {% else %}
+        <a href="{% url 'lista_pacientes' %}" class="btn btn-outline-secondary">Cancelar</a>
+        {% endif %}
+    </div>
+</form>
+</div>
+{% endblock %}

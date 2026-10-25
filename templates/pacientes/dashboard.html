@@ -1,0 +1,160 @@
+{% extends 'base.html' %}
+{% block title %}Painel inicial{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+<div class="mb-4">
+    <h1 class="fw-bold">Olá, {{ request.user.nome_completo }}</h1>
+    <p class="text-muted">Bem-vindo(a) ao sistema de gestão da Associação DownLoAd.</p>
+</div>
+
+<!-- Cartões de estatísticas -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <a href="{% url 'lista_pacientes' %}?status=ativos" class="stat-card d-block text-white text-decoration-none" style="background: linear-gradient(135deg, #2563eb, #1d4ed8);">
+            <div class="stat-value">{{ total_pacientes }}</div>
+            <div class="stat-label">{% if user.is_profissional %}Meus Pacientes Ativos{% else %}Pacientes Ativos{% endif %}</div>
+            <i class="bi bi-people stat-icon"></i>
+        </a>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="stat-card" style="background: linear-gradient(135deg, #059669, #047857);">
+            <div class="stat-value">{{ aniversariantes|length }}</div>
+            <div class="stat-label">Aniversários esta semana</div>
+            <i class="bi bi-cake2 stat-icon"></i>
+        </div>
+    </div>
+    {% if pode_ver_clinico %}
+    <div class="col-sm-6 col-lg-3">
+        <div class="stat-card" style="background: linear-gradient(135deg, #7c3aed, #6d28d9);">
+            <div class="stat-value">{{ total_prontuarios_pacientes }}</div>
+            <div class="stat-label">{% if user.is_profissional and not user.is_admin %}Prontuários dos meus pacientes{% else %}Prontuários Eletrônicos{% endif %}</div>
+            <i class="bi bi-journal-medical stat-icon"></i>
+        </div>
+    </div>
+    {% if user.is_profissional and not user.is_admin %}
+    <div class="col-sm-6 col-lg-3">
+        <a href="{% url 'lista_prontuarios' %}" class="stat-card d-block text-white text-decoration-none" style="background: linear-gradient(135deg, #0f766e, #115e59);">
+            <div class="stat-value">{{ meus_prontuarios }}</div>
+            <div class="stat-label">Meus registros clínicos</div>
+            <i class="bi bi-pencil-square stat-icon"></i>
+        </a>
+    </div>
+    {% endif %}
+    {% endif %}
+    {% if request.user.is_admin %}
+    <div class="col-sm-6 col-lg-3">
+        <div class="stat-card" style="background: linear-gradient(135deg, #0284c7, #0369a1);">
+            <a href="{% url 'criar_paciente' %}" class="text-white text-decoration-none">
+                <div class="stat-value"><i class="bi bi-person-plus fs-3"></i></div>
+                <div class="stat-label">Novo Paciente</div>
+            </a>
+            <i class="bi bi-plus-circle stat-icon"></i>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<div class="row g-4 align-items-start">
+    <!-- Aniversariantes -->
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-cake2 text-warning me-2"></i>Aniversariantes da Semana</span>
+                <a href="{% url 'aniversarios' %}" class="btn btn-sm btn-outline-success">Ver todos</a>
+            </div>
+            <div class="card-body p-0">
+                {% if aniversariantes %}
+                <ul class="list-group list-group-flush">
+                    {% for item in aniversariantes %}
+                    <li class="list-group-item {% if item.hoje %}birthday-today{% else %}birthday-card{% endif %}">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div>
+                                <a href="{% url 'detalhe_paciente' item.paciente.pk %}" class="fw-semibold text-decoration-none">
+                                    {{ item.paciente.nome }}
+                                </a>
+                                <small class="d-block text-muted">
+                                    {{ item.paciente.idade }} anos &bull; {{ item.data|date:"d/m" }}
+                                </small>
+                            </div>
+                            {% if item.hoje %}
+                            <span class="badge bg-success">🎂 Hoje!</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark">{{ item.data|date:"d/m" }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
+                            {% if item.whatsapp %}
+                            <a href="{{ item.whatsapp }}" class="btn btn-sm btn-success" target="_blank" rel="noopener noreferrer">
+                                <i class="bi bi-whatsapp me-1"></i>Abrir WhatsApp
+                            </a>
+                            <small class="text-muted">Para: {{ item.telefone }}</small>
+                            {% if item.registrado %}
+                            <span class="badge bg-secondary">já registrado</span>
+                            {% else %}
+                            <form method="post" action="{% url 'registrar_lembrete' item.paciente.pk %}" class="d-inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{% url 'dashboard' %}">
+                                <input type="hidden" name="ano" value="{{ item.data.year }}">
+                                <button type="submit" class="btn btn-sm btn-outline-success">Marcar como enviado</button>
+                            </form>
+                            {% endif %}
+                            {% else %}
+                            <span class="text-danger small"><i class="bi bi-exclamation-triangle me-1"></i>Sem telefone válido para WhatsApp.</span>
+                            {% endif %}
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <div class="text-center text-muted py-4">
+                    <i class="bi bi-cake2 fs-2"></i>
+                    <p class="mt-2">Nenhum aniversário esta semana.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Últimos pacientes cadastrados -->
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-person-lines-fill me-2"></i>Últimos Pacientes Cadastrados</span>
+                <a href="{% url 'lista_pacientes' %}" class="btn btn-sm btn-outline-primary">Ver todos</a>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-3">Nome</th>
+                            <th>Idade</th>
+                            <th>Responsável</th>
+                            <th class="pe-3">Cadastro</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in ultimos_pacientes %}
+                        <tr>
+                            <td class="ps-3">
+                                <a href="{% url 'detalhe_paciente' p.pk %}" class="text-decoration-none fw-semibold">
+                                    {{ p.nome }}
+                                </a>
+                            </td>
+                            <td>{{ p.idade }} anos</td>
+                            <td>{{ p.nome_responsavel }}</td>
+                            <td class="pe-3"><small class="text-muted">{{ p.data_cadastro|date:"d/m/Y" }}</small></td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-4">Nenhum paciente cadastrado ainda.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+{% endblock %}

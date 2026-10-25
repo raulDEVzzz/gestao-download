@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Sobre a ONG{% endblock %}
+{% block content %}
+<div class="about-page">
+    <div class="page-header"><h1>Sobre a ONG</h1></div>
+    <div class="card mb-4">
+        <div class="card-body p-4">
+            <img src="{% static 'img/logo_download.png' %}" alt="Associação DownLoAd" class="about-logo mb-4">
+            <h2 class="h4">Associação DownLoAd</h2>
+            <p class="text-muted mb-0">Uma associação sem fins lucrativos de Apucarana, Paraná, dedicada ao apoio às pessoas com Síndrome de Down e suas famílias.</p>
+        </div>
+    </div>
+    <div class="row g-4 mb-4">
+        <div class="col-md-6">
+            <section class="card h-100" aria-labelledby="sobre-historia">
+                <div class="card-body p-4">
+                    <h2 id="sobre-historia" class="h5 mb-3">Nossa história</h2>
+                    <p>A Associação DownLoAd foi fundada em agosto de 2018 por Fabíola de Lucena Godoi Acosta e Flávia Sabóia, mães de meninas com Síndrome de Down.</p>
+                    <p class="mb-0">As letras L e A do nome homenageiam Luiza e Antonella, filhas das fundadoras. Em agosto de 2022, a associação inaugurou sua primeira sede em Apucarana.</p>
+                </div>
+            </section>
+        </div>
+        <div class="col-md-6">
+            <section class="card h-100" aria-labelledby="sobre-missao">
+                <div class="card-body p-4">
+                    <h2 id="sobre-missao" class="h5 mb-3">Nossa missão</h2>
+                    <p>Compartilhar informações científicas e promover ações integradoras que contribuam para o desenvolvimento e a qualidade de vida das pessoas com Síndrome de Down e de suas famílias.</p>
+                    <p class="mb-0">A associação promove inclusão, independência e socialização por meio de encontros, palestras, projetos e atividades de apoio.</p>
+                </div>
+            </section>
+        </div>
+    </div>
+    <section class="card" aria-labelledby="sobre-servicos">
+        <div class="card-body p-4">
+            <h2 id="sobre-servicos" class="h5 mb-3">Atividades e apoio</h2>
+            <ul class="about-services mb-0">
+                <li>Suporte às famílias</li>
+                <li>Fonoaudiologia</li>
+                <li>Fisioterapia</li>
+                <li>Reforço escolar</li>
+                <li>Oficinas recreativas</li>
+                <li>Encontros e palestras</li>
+            </ul>
+        </div>
+    </section>
+</div>
+{% endblock %}

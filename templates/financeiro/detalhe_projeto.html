@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+{% block title %}{{ projeto.nome }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1">
+                <li class="breadcrumb-item"><a href="{% url 'dashboard_financeiro' %}">Financeiro</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'lista_projetos' %}">Projetos</a></li>
+                <li class="breadcrumb-item active">{{ projeto.nome }}</li>
+            </ol>
+        </nav>
+        <h1>
+            {{ projeto.nome }}
+            <span class="badge bg-light text-dark border ms-2">{{ projeto.get_status_display }}</span>
+            {% if projeto.ativo %}
+            <span class="badge bg-success ms-1">Ativo</span>
+            {% else %}
+            <span class="badge bg-secondary ms-1">Inativo</span>
+            {% endif %}
+        </h1>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'editar_projeto' projeto.pk %}" class="btn btn-outline-primary">
+            <i class="bi bi-pencil me-1"></i> Editar
+        </a>
+        <form method="post" action="{% url 'alternar_ativo_projeto' projeto.pk %}">
+            {% csrf_token %}
+            {% if projeto.ativo %}
+            <button type="submit" class="btn btn-outline-danger">
+                <i class="bi bi-pause-circle me-1"></i> Desativar
+            </button>
+            {% else %}
+            <button type="submit" class="btn btn-outline-success">
+                <i class="bi bi-play-circle me-1"></i> Reativar
+            </button>
+            {% endif %}
+        </form>
+        <a href="{% url 'lista_projetos' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Voltar
+        </a>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Recebido</div>
+                <div class="fs-4 fw-semibold text-success">R$ {{ recebido|floatformat:"2g" }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Custo</div>
+                <div class="fs-4 fw-semibold text-danger">R$ {{ custo|floatformat:"2g" }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Saldo</div>
+                <div class="fs-4 fw-semibold {% if saldo < 0 %}text-danger{% else %}text-primary{% endif %}">R$ {{ saldo|floatformat:"2g" }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header"><i class="bi bi-info-circle me-2"></i>Dados do projeto</div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-5">Descrição</dt>
+                    <dd class="col-sm-7">{{ projeto.descricao|linebreaksbr|default:"—" }}</dd>
+                    <dt class="col-sm-5">Início</dt>
+                    <dd class="col-sm-7">{{ projeto.data_inicio|date:"d/m/Y"|default:"—" }}</dd>
+                    <dt class="col-sm-5">Fim</dt>
+                    <dd class="col-sm-7">{{ projeto.data_fim|date:"d/m/Y"|default:"—" }}</dd>
+                    <dt class="col-sm-5">Orçamento previsto</dt>
+                    <dd class="col-sm-7">{% if projeto.orcamento_previsto %}R$ {{ projeto.orcamento_previsto|floatformat:"2g" }}{% else %}—{% endif %}</dd>
+                    <dt class="col-sm-5">Parceiros</dt>
+                    <dd class="col-sm-7">
+                        {% for parceiro in projeto.parceiros.all %}
+                        <a href="{% url 'detalhe_parceiro' parceiro.pk %}" class="text-decoration-none">{{ parceiro.nome }}</a>{% if not forloop.last %}, {% endif %}
+                        {% empty %}—{% endfor %}
+                    </dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-cash-coin me-2"></i>Contribuições</span>
+                <a href="{% url 'criar_contribuicao' %}" class="btn btn-sm btn-outline-primary">Nova</a>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead><tr><th class="ps-3">Data</th><th>Origem</th><th class="text-end pe-3">Valor</th></tr></thead>
+                    <tbody>
+                        {% for contribuicao in contribuicoes %}
+                        <tr>
+                            <td class="ps-3">{{ contribuicao.data|date:"d/m/Y" }}</td>
+                            <td><a href="{% url 'detalhe_contribuicao' contribuicao.pk %}" class="text-decoration-none">{{ contribuicao.parceiro|default:contribuicao.doador_nome }}</a></td>
+                            <td class="text-end pe-3">R$ {{ contribuicao.valor|floatformat:"2g" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="text-center text-muted py-3">Nenhuma contribuição.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-receipt me-2"></i>Despesas</span>
+                <a href="{% url 'criar_despesa' %}" class="btn btn-sm btn-outline-primary">Nova</a>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead><tr><th class="ps-3">Data</th><th>Descrição</th><th class="text-end pe-3">Valor</th></tr></thead>
+                    <tbody>
+                        {% for despesa in despesas %}
+                        <tr>
+                            <td class="ps-3">{{ despesa.data|date:"d/m/Y" }}</td>
+                            <td><a href="{% url 'detalhe_despesa' despesa.pk %}" class="text-decoration-none">{{ despesa.descricao }}</a></td>
+                            <td class="text-end pe-3">R$ {{ despesa.valor|floatformat:"2g" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="text-center text-muted py-3">Nenhuma despesa.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

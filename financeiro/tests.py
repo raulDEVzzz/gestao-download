@@ -1,0 +1,442 @@
+from datetime import date
+from decimal import Decimal
+
+from django.test import TestCase
+from django.urls import reverse
+
+from parceiros.models import Parceiro
+from usuarios.models import Usuario
+
+from .forms import ContribuicaoForm, DespesaForm, ProjetoForm
+from .models import Contribuicao, Despesa, Projeto
+
+
+def dados_projeto(**extras):
+    dados = dict(
+        nome='Projeto Teste',
+        descricao='Projeto de teste',
+        data_inicio='2026-01-01',
+        data_fim='2026-12-31',
+        orcamento_previsto='10000.00',
+        status='ativo',
+        parceiros=[],
+    )
+    dados.update(extras)
+    return dados
+
+
+def dados_contribuicao(**extras):
+    dados = dict(
+        parceiro='',
+        doador_nome='Doador Teste',
+        projeto='',
+        valor='500.00',
+        data='2026-01-10',
+        forma_pagamento='pix',
+        status='recebido',
+        observacoes='',
+    )
+    dados.update(extras)
+    return dados
+
+
+def dados_despesa(**extras):
+    dados = dict(
+        descricao='Despesa Teste',
+        categoria='material',
+        projeto='',
+        fornecedor='Fornecedor Teste',
+        valor='100.00',
+        data='2026-01-10',
+        forma_pagamento='pix',
+        status='pago',
+        observacoes='',
+    )
+    dados.update(extras)
+    return dados
+
+
+def criar_contribuicao(usuario, **extras):
+    dados = dados_contribuicao(**extras)
+    dados['valor'] = Decimal(dados['valor'])
+    dados['data'] = date.fromisoformat(dados['data'])
+    dados['parceiro'] = dados['parceiro'] or None
+    dados['projeto'] = dados['projeto'] or None
+    return Contribuicao.objects.create(criado_por=usuario, **dados)
+
+
+def criar_despesa(usuario, **extras):
+    dados = dados_despesa(**extras)
+    dados['valor'] = Decimal(dados['valor'])
+    dados['data'] = date.fromisoformat(dados['data'])
+    dados['projeto'] = dados['projeto'] or None
+    return Despesa.objects.create(criado_por=usuario, **dados)
+
+
+class FinanceiroPermissoesTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(username='admin_financeiro', perfil='admin')
+        cls.master = Usuario.objects.create_user(username='master_financeiro', perfil='master')
+        cls.profissional = Usuario.objects.create_user(username='prof_financeiro', perfil='profissional')
+        cls.recepcao = Usuario.objects.create_user(username='recep_financeiro', perfil='recepcionista')
+        cls.projeto = Projeto.objects.create(nome='Projeto Permissao', status='ativo')
+        cls.contribuicao = Contribuicao.objects.create(
+            doador_nome='Doador', projeto=cls.projeto, valor=Decimal('100.00'),
+            data=date(2026, 1, 1), status='recebido', criado_por=cls.admin,
+        )
+        cls.despesa = Despesa.objects.create(
+            descricao='Despesa', projeto=cls.projeto, valor=Decimal('50.00'),
+            data=date(2026, 1, 1), status='pago', criado_por=cls.admin,
+        )
+
+    def rotas_get(self):
+        return [
+            ('dashboard_financeiro', {}),
+            ('lista_projetos', {}),
+            ('criar_projeto', {}),
+            ('detalhe_projeto', {'pk': self.projeto.pk}),
+            ('editar_projeto', {'pk': self.projeto.pk}),
+            ('lista_contribuicoes', {}),
+            ('criar_contribuicao', {}),
+            ('detalhe_contribuicao', {'pk': self.contribuicao.pk}),
+            ('editar_contribuicao', {'pk': self.contribuicao.pk}),
+            ('lista_despesas', {}),
+            ('criar_despesa', {}),
+            ('detalhe_despesa', {'pk': self.despesa.pk}),
+            ('editar_despesa', {'pk': self.despesa.pk}),
+        ]
+
+    def rotas_projetos(self):
+        return [
+            ('lista_projetos', {}),
+            ('criar_projeto', {}),
+            ('detalhe_projeto', {'pk': self.projeto.pk}),
+            ('editar_projeto', {'pk': self.projeto.pk}),
+        ]
+
+    def test_admin_e_master_acessam_rotas_de_projetos(self):
+        for usuario in [self.admin, self.master]:
+            self.client.force_login(usuario)
+            for nome, kwargs in self.rotas_projetos():
+                with self.subTest(usuario=usuario.username, rota=nome):
+                    self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 200)
+
+    def test_profissional_e_recepcao_recebem_403_nas_rotas_de_projetos(self):
+        for usuario in [self.profissional, self.recepcao]:
+            self.client.force_login(usuario)
+            for nome, kwargs in self.rotas_projetos():
+                with self.subTest(usuario=usuario.username, rota=nome):
+                    self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 403)
+
+    def test_profissional_e_recepcao_recebem_403(self):
+        for usuario in [self.profissional, self.recepcao]:
+            self.client.force_login(usuario)
+            for nome, kwargs in self.rotas_get():
+                with self.subTest(usuario=usuario.username, rota=nome):
+                    self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 403)
+                    self.assertEqual(self.client.post(reverse(nome, kwargs=kwargs), {}).status_code, 403)
+            for nome, kwargs in [
+                ('cancelar_contribuicao', {'pk': self.contribuicao.pk}),
+                ('cancelar_despesa', {'pk': self.despesa.pk}),
+                ('alternar_ativo_projeto', {'pk': self.projeto.pk}),
+            ]:
+                self.assertEqual(self.client.post(reverse(nome, kwargs=kwargs)).status_code, 403)
+        self.assertEqual(Contribuicao.objects.count(), 1)
+        self.assertEqual(Despesa.objects.count(), 1)
+        self.projeto.refresh_from_db()
+        self.assertTrue(self.projeto.ativo)
+
+    def test_admin_e_master_acessam(self):
+        for usuario in [self.admin, self.master]:
+            self.client.force_login(usuario)
+            self.assertEqual(self.client.get(reverse('dashboard_financeiro')).status_code, 200)
+            self.assertEqual(self.client.get(reverse('lista_projetos')).status_code, 200)
+
+    def test_menu_aparece_somente_para_admin_e_master(self):
+        for usuario, visivel in [
+            (self.admin, True),
+            (self.master, True),
+            (self.profissional, False),
+            (self.recepcao, False),
+        ]:
+            self.client.force_login(usuario)
+            resposta = self.client.get(reverse('dashboard'))
+            if visivel:
+                self.assertContains(resposta, reverse('dashboard_financeiro'))
+                self.assertContains(resposta, 'bi-buildings')
+            else:
+                self.assertNotContains(resposta, reverse('dashboard_financeiro'))
+                self.assertNotContains(resposta, 'bi-buildings')
+
+
+class DashboardFinanceiroTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(username='admin_dashboard_fin', perfil='admin')
+        cls.projeto = Projeto.objects.create(nome='Projeto Dashboard', status='ativo')
+
+    def test_totais_e_saldo_do_projeto(self):
+        criar_contribuicao(self.admin, projeto=self.projeto, valor='500.00')
+        criar_despesa(self.admin, projeto=self.projeto, valor='100.00')
+        criar_despesa(self.admin, projeto=self.projeto, valor='50.00')
+
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('dashboard_financeiro'))
+
+        self.assertEqual(resposta.context['total_recebido'], Decimal('500.00'))
+        self.assertEqual(resposta.context['total_pago'], Decimal('150.00'))
+        self.assertEqual(resposta.context['saldo'], Decimal('350.00'))
+        linha = next(item for item in resposta.context['por_projeto'] if item['projeto'] and item['projeto'].pk == self.projeto.pk)
+        self.assertEqual(linha['recebido'], Decimal('500.00'))
+        self.assertEqual(linha['custo'], Decimal('150.00'))
+        self.assertEqual(linha['saldo'], Decimal('350.00'))
+        self.assertContains(resposta, 'R$ 500,00')
+        self.assertContains(resposta, 'R$ 150,00')
+        self.assertContains(resposta, 'R$ 350,00')
+
+    def test_cancelado_e_previsto_nao_entram_nos_totais(self):
+        criar_contribuicao(self.admin, projeto=self.projeto, valor='500.00', status='recebido')
+        criar_contribuicao(self.admin, projeto=self.projeto, valor='1000.00', status='previsto')
+        criar_contribuicao(self.admin, projeto=self.projeto, valor='700.00', status='cancelado')
+        criar_despesa(self.admin, projeto=self.projeto, valor='100.00', status='pago')
+        criar_despesa(self.admin, projeto=self.projeto, valor='200.00', status='previsto')
+        criar_despesa(self.admin, projeto=self.projeto, valor='300.00', status='cancelado')
+
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('dashboard_financeiro'))
+
+        self.assertEqual(resposta.context['total_recebido'], Decimal('500.00'))
+        self.assertEqual(resposta.context['total_pago'], Decimal('100.00'))
+        self.assertEqual(resposta.context['saldo'], Decimal('400.00'))
+        linha = next(item for item in resposta.context['por_projeto'] if item['projeto'] and item['projeto'].pk == self.projeto.pk)
+        self.assertEqual(linha['recebido'], Decimal('500.00'))
+        self.assertEqual(linha['custo'], Decimal('100.00'))
+        self.assertEqual(linha['saldo'], Decimal('400.00'))
+
+    def test_lancamento_sem_projeto_cai_em_sem_projeto(self):
+        criar_contribuicao(self.admin, projeto=None, valor='70.00')
+        criar_despesa(self.admin, projeto=None, valor='20.00')
+
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('dashboard_financeiro'))
+
+        self.assertEqual(resposta.context['total_recebido'], Decimal('70.00'))
+        self.assertEqual(resposta.context['total_pago'], Decimal('20.00'))
+        self.assertEqual(resposta.context['saldo'], Decimal('50.00'))
+        linha = next(item for item in resposta.context['por_projeto'] if item['projeto'] is None)
+        self.assertEqual(linha['recebido'], Decimal('70.00'))
+        self.assertEqual(linha['custo'], Decimal('20.00'))
+        self.assertEqual(linha['saldo'], Decimal('50.00'))
+        self.assertContains(resposta, 'Sem projeto')
+
+    def test_filtros_por_periodo_e_projeto(self):
+        projeto_b = Projeto.objects.create(nome='Projeto B', status='ativo')
+        criar_contribuicao(self.admin, projeto=self.projeto, valor='100.00', data='2026-01-10')
+        criar_contribuicao(self.admin, projeto=projeto_b, valor='200.00', data='2026-02-10')
+        criar_despesa(self.admin, projeto=self.projeto, valor='50.00', data='2026-01-15')
+        criar_despesa(self.admin, projeto=projeto_b, valor='80.00', data='2026-02-15')
+
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('dashboard_financeiro'), {
+            'data_inicio': '2026-01-01',
+            'data_fim': '2026-01-31',
+        })
+        self.assertEqual(resposta.context['total_recebido'], Decimal('100.00'))
+        self.assertEqual(resposta.context['total_pago'], Decimal('50.00'))
+        self.assertEqual(resposta.context['saldo'], Decimal('50.00'))
+
+        resposta = self.client.get(reverse('dashboard_financeiro'), {'projeto': projeto_b.pk})
+        self.assertEqual(resposta.context['total_recebido'], Decimal('200.00'))
+        self.assertEqual(resposta.context['total_pago'], Decimal('80.00'))
+        self.assertEqual(resposta.context['saldo'], Decimal('120.00'))
+        self.assertEqual(len(resposta.context['por_projeto']), 1)
+        self.assertEqual(resposta.context['por_projeto'][0]['projeto'], projeto_b)
+
+    def test_formata_valores_em_moeda_brasileira(self):
+        criar_contribuicao(self.admin, projeto=self.projeto, valor='1234.56')
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('dashboard_financeiro'))
+        self.assertContains(resposta, 'R$ 1.234,56')
+
+    def test_dashboard_exibe_links_para_projetos(self):
+        criar_contribuicao(self.admin, projeto=self.projeto, valor='10.00')
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('dashboard_financeiro'))
+        self.assertContains(resposta, reverse('criar_projeto'))
+        self.assertContains(resposta, reverse('lista_projetos'))
+        self.assertContains(resposta, reverse('detalhe_projeto', args=[self.projeto.pk]))
+        self.assertContains(resposta, 'Novo Projeto')
+        self.assertContains(resposta, 'Ver projetos')
+
+
+class FormulariosFinanceirosTests(TestCase):
+    def test_contribuicao_rejeita_valor_zero_ou_negativo(self):
+        for valor in ['0', '-1', '0.00']:
+            form = ContribuicaoForm(data=dados_contribuicao(valor=valor))
+            self.assertFalse(form.is_valid())
+            self.assertIn('valor', form.errors)
+        form = ContribuicaoForm(data=dados_contribuicao(valor='0.01'))
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_despesa_rejeita_valor_zero_ou_negativo(self):
+        for valor in ['0', '-1', '0.00']:
+            form = DespesaForm(data=dados_despesa(valor=valor))
+            self.assertFalse(form.is_valid())
+            self.assertIn('valor', form.errors)
+        form = DespesaForm(data=dados_despesa(valor='0.01'))
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_contribuicao_exige_parceiro_ou_doador(self):
+        form = ContribuicaoForm(data=dados_contribuicao(parceiro='', doador_nome=''))
+        self.assertFalse(form.is_valid())
+        self.assertIn('doador_nome', form.errors)
+
+        parceiro = Parceiro.objects.create(nome='Parceiro Form')
+        form = ContribuicaoForm(data=dados_contribuicao(parceiro=parceiro.pk, doador_nome=''))
+        self.assertTrue(form.is_valid(), form.errors)
+
+        form = ContribuicaoForm(data=dados_contribuicao(parceiro='', doador_nome='Doador Avulso'))
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_valor_aceita_formato_brasileiro(self):
+        form = ContribuicaoForm(data=dados_contribuicao(valor='1.234,56'))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['valor'], Decimal('1234.56'))
+
+    def test_projeto_rejeita_data_fim_anterior_ao_inicio(self):
+        form = ProjetoForm(data=dados_projeto(data_inicio='2026-02-01', data_fim='2026-01-01'))
+        self.assertFalse(form.is_valid())
+        self.assertTrue(form.non_field_errors() or 'data_fim' in form.errors)
+
+
+class CrudFinanceiroTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(username='admin_crud_fin', perfil='admin')
+        cls.parceiro = Parceiro.objects.create(nome='Parceiro Financeiro')
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def test_admin_cria_e_edita_projeto(self):
+        resposta = self.client.post(reverse('criar_projeto'), dados_projeto(
+            nome='Projeto Educação', parceiros=[self.parceiro.pk], orcamento_previsto='10.000,00',
+        ))
+        projeto = Projeto.objects.get(nome='Projeto Educação')
+        self.assertRedirects(resposta, reverse('detalhe_projeto', args=[projeto.pk]))
+        self.assertEqual(projeto.orcamento_previsto, Decimal('10000.00'))
+        self.assertEqual(projeto.data_inicio, date(2026, 1, 1))
+        self.assertEqual(list(projeto.parceiros.all()), [self.parceiro])
+        self.assertContains(self.client.get(reverse('detalhe_projeto', args=[projeto.pk])), 'Projeto Educação')
+
+        resposta = self.client.post(reverse('editar_projeto', args=[projeto.pk]), dados_projeto(
+            nome='Projeto Educação Renomeado', status='encerrado', parceiros=[],
+        ))
+        self.assertRedirects(resposta, reverse('detalhe_projeto', args=[projeto.pk]))
+        projeto.refresh_from_db()
+        self.assertEqual(projeto.nome, 'Projeto Educação Renomeado')
+        self.assertEqual(projeto.status, 'encerrado')
+        self.assertFalse(projeto.parceiros.exists())
+
+    def test_admin_cria_contribuicao_e_registra_criador(self):
+        projeto = Projeto.objects.create(nome='Projeto Contribuicao', status='ativo')
+        resposta = self.client.post(reverse('criar_contribuicao'), dados_contribuicao(
+            parceiro=self.parceiro.pk, doador_nome='', projeto=projeto.pk, valor='500,00',
+        ))
+        contribuicao = Contribuicao.objects.get()
+        self.assertRedirects(resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]))
+        self.assertEqual(contribuicao.criado_por, self.admin)
+        self.assertEqual(contribuicao.valor, Decimal('500.00'))
+        self.assertEqual(contribuicao.parceiro, self.parceiro)
+        self.assertContains(self.client.get(reverse('detalhe_contribuicao', args=[contribuicao.pk])), 'R$ 500,00')
+
+    def test_admin_cria_contribuicao_de_doador_sem_parceiro(self):
+        resposta = self.client.post(reverse('criar_contribuicao'), dados_contribuicao(
+            parceiro='', doador_nome='Doador Avulso', valor='75,50',
+        ))
+        contribuicao = Contribuicao.objects.get()
+        self.assertRedirects(resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]))
+        self.assertIsNone(contribuicao.parceiro)
+        self.assertEqual(contribuicao.doador_nome, 'Doador Avulso')
+        self.assertEqual(contribuicao.valor, Decimal('75.50'))
+
+    def test_admin_cria_e_edita_despesa(self):
+        projeto = Projeto.objects.create(nome='Projeto Despesa', status='ativo')
+        resposta = self.client.post(reverse('criar_despesa'), dados_despesa(
+            descricao='Compra de materiais', projeto=projeto.pk, categoria='material', valor='100,00',
+        ))
+        despesa = Despesa.objects.get()
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+        self.assertEqual(despesa.criado_por, self.admin)
+        self.assertEqual(despesa.valor, Decimal('100.00'))
+
+        resposta = self.client.post(reverse('editar_despesa', args=[despesa.pk]), dados_despesa(
+            descricao='Compra de materiais revisada', projeto=projeto.pk, categoria='servicos', valor='120,00',
+        ))
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+        despesa.refresh_from_db()
+        self.assertEqual(despesa.descricao, 'Compra de materiais revisada')
+        self.assertEqual(despesa.categoria, 'servicos')
+        self.assertEqual(despesa.valor, Decimal('120.00'))
+
+    def test_cancelar_contribuicao_preserva_registro_e_sai_dos_totais(self):
+        contribuicao = criar_contribuicao(self.admin, valor='500.00')
+        resposta = self.client.post(reverse('cancelar_contribuicao', args=[contribuicao.pk]))
+        self.assertRedirects(resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]))
+        contribuicao.refresh_from_db()
+        self.assertEqual(contribuicao.status, 'cancelado')
+        self.assertTrue(Contribuicao.objects.filter(pk=contribuicao.pk).exists())
+        self.assertEqual(self.client.get(reverse('dashboard_financeiro')).context['total_recebido'], Decimal('0.00'))
+
+    def test_cancelar_despesa_preserva_registro_e_sai_dos_totais(self):
+        despesa = criar_despesa(self.admin, valor='100.00')
+        resposta = self.client.post(reverse('cancelar_despesa', args=[despesa.pk]))
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+        despesa.refresh_from_db()
+        self.assertEqual(despesa.status, 'cancelado')
+        self.assertTrue(Despesa.objects.filter(pk=despesa.pk).exists())
+        self.assertEqual(self.client.get(reverse('dashboard_financeiro')).context['total_pago'], Decimal('0.00'))
+
+    def test_desativar_e_reativar_projeto_preserva_registro(self):
+        projeto = Projeto.objects.create(nome='Projeto Ativo', status='ativo')
+        resposta = self.client.post(reverse('alternar_ativo_projeto', args=[projeto.pk]))
+        self.assertRedirects(resposta, reverse('detalhe_projeto', args=[projeto.pk]))
+        projeto.refresh_from_db()
+        self.assertFalse(projeto.ativo)
+        self.assertTrue(Projeto.objects.filter(pk=projeto.pk).exists())
+        self.assertNotContains(self.client.get(reverse('lista_projetos')), 'Projeto Ativo')
+        self.assertContains(self.client.get(reverse('lista_projetos'), {'ativo': 'inativos'}), 'Projeto Ativo')
+        self.client.post(reverse('alternar_ativo_projeto', args=[projeto.pk]))
+        projeto.refresh_from_db()
+        self.assertTrue(projeto.ativo)
+
+    def test_filtros_das_listas(self):
+        projeto_a = Projeto.objects.create(nome='Projeto A', status='ativo')
+        projeto_b = Projeto.objects.create(nome='Projeto B', status='ativo')
+        parceiro_b = Parceiro.objects.create(nome='Parceiro B')
+        criar_contribuicao(self.admin, parceiro=self.parceiro, projeto=projeto_a, valor='100.00', data='2026-01-10', status='recebido')
+        criar_contribuicao(self.admin, parceiro=parceiro_b, projeto=projeto_b, valor='200.00', data='2026-02-10', status='previsto')
+        criar_despesa(self.admin, projeto=projeto_a, valor='50.00', data='2026-01-15', categoria='material', status='pago')
+        criar_despesa(self.admin, projeto=projeto_b, valor='80.00', data='2026-02-15', categoria='servicos', status='previsto')
+
+        resposta = self.client.get(reverse('lista_contribuicoes'), {
+            'data_inicio': '2026-01-01', 'data_fim': '2026-01-31',
+            'projeto': projeto_a.pk, 'parceiro': self.parceiro.pk, 'status': 'recebido',
+        })
+        self.assertContains(resposta, 'R$ 100,00')
+        self.assertNotContains(resposta, 'R$ 200,00')
+
+        resposta = self.client.get(reverse('lista_despesas'), {
+            'data_inicio': '2026-02-01', 'data_fim': '2026-02-28',
+            'projeto': projeto_b.pk, 'categoria': 'servicos', 'status': 'previsto',
+        })
+        self.assertContains(resposta, 'R$ 80,00')
+        self.assertNotContains(resposta, 'R$ 50,00')
+
+    def test_detalhe_do_parceiro_lista_contribuicoes(self):
+        projeto = Projeto.objects.create(nome='Projeto do Parceiro', status='ativo')
+        criar_contribuicao(self.admin, parceiro=self.parceiro, doador_nome='', projeto=projeto, valor='321.00')
+        resposta = self.client.get(reverse('detalhe_parceiro', args=[self.parceiro.pk]))
+        self.assertContains(resposta, 'R$ 321,00')
+        self.assertContains(resposta, 'Projeto do Parceiro')

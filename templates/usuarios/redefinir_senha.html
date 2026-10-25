@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}Redefinir Senha{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-shield-lock me-2"></i>Redefinir Senha</h1>
+    <a href="{% url 'lista_usuarios' %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Voltar
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="alert alert-info">
+            Defina uma senha temporária para <strong>{{ usuario.nome_completo }}</strong>. O usuário será obrigado a trocá-la no próximo acesso.
+        </div>
+        <div class="card">
+            <div class="card-body p-4">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ form.nova_senha.id_for_label }}">{{ form.nova_senha.label }}</label>
+                        {{ form.nova_senha }}
+                        {{ form.nova_senha.errors }}
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label" for="{{ form.confirmacao.id_for_label }}">{{ form.confirmacao.label }}</label>
+                        {{ form.confirmacao }}
+                        {{ form.confirmacao.errors }}
+                    </div>
+                    {{ form.non_field_errors }}
+                    <button type="submit" class="btn btn-primary px-4">
+                        <i class="bi bi-check-lg me-1"></i> Definir senha temporária
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

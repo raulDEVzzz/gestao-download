@@ -1,0 +1,208 @@
+{% extends 'base.html' %}
+{% block title %}{{ paciente.nome }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1">
+                <li class="breadcrumb-item"><a href="{% url 'lista_pacientes' %}">{% if user.is_profissional %}Meus Pacientes{% else %}Pacientes{% endif %}</a></li>
+                <li class="breadcrumb-item active">{{ paciente.nome }}</li>
+            </ol>
+        </nav>
+        <h1>{{ paciente.nome }}</h1>
+    </div>
+    <div class="d-flex gap-2">
+        {% if request.user.is_admin %}
+        <a href="{% url 'editar_paciente' paciente.pk %}" class="btn btn-outline-primary">
+            <i class="bi bi-pencil me-1"></i> Editar Cadastro
+        </a>
+        {% endif %}
+        {% if request.user.is_admin %}
+        {% if paciente.ativo %}
+        <a href="{% url 'arquivar_paciente' paciente.pk %}" class="btn btn-outline-danger">
+            <i class="bi bi-archive me-1"></i> Arquivar
+        </a>
+        {% endif %}
+        {% endif %}
+        {% if request.user.is_admin and not paciente.ativo %}
+        <form method="post" action="{% url 'reativar_paciente' paciente.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-success">Reativar paciente</button>
+        </form>
+        {% endif %}
+        {% if pode_ver_clinico and paciente.ativo and request.user.is_profissional %}
+        <a href="{% url 'criar_prontuario' paciente.pk %}" class="btn btn-primary">
+            <i class="bi bi-file-plus me-1"></i> Novo Registro
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+{% if not paciente.ativo %}
+<div class="alert alert-warning">Paciente arquivado. O histórico permanece disponível para consulta.</div>
+{% endif %}
+<div class="row g-4">
+    <!-- Dados do Paciente -->
+    <div class="col-lg-4">
+        <div class="card mb-3">
+            <div class="card-header">Dados Pessoais</div>
+            <div class="card-body">
+                <div class="text-center mb-3">
+                    {% if paciente.foto %}
+                        <img src="{% url 'foto_paciente' paciente.pk %}" class="paciente-avatar" style="width:100px;height:100px;" alt="{{ paciente.nome }}">
+                    {% else %}
+                        <div class="paciente-avatar-placeholder mx-auto" style="width:100px;height:100px;font-size:2.5rem;">
+                            {{ paciente.nome|first|upper }}
+                        </div>
+                    {% endif %}
+                    {% if paciente.aniversario_hoje %}
+                    <div class="badge bg-success mt-2">🎂 Aniversário hoje!</div>
+                    {% endif %}
+                </div>
+                <dl class="row small mb-0">
+                    <dt class="col-5 text-muted">Nascimento</dt>
+                    <dd class="col-7">{{ paciente.data_nascimento|date:"d/m/Y" }} ({{ paciente.idade }} anos)</dd>
+
+                    <dt class="col-5 text-muted">Sexo</dt>
+                    <dd class="col-7">{{ paciente.get_sexo_display }}</dd>
+
+                    <dt class="col-5 text-muted">CPF</dt>
+                    <dd class="col-7">{{ paciente.cpf|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">RG</dt>
+                    <dd class="col-7">{{ paciente.rg|default:"—" }}</dd>
+
+                    {% if pode_ver_clinico %}
+                    <dt class="col-5 text-muted">Tipo sanguíneo</dt>
+                    <dd class="col-7">{{ paciente.get_tipo_sanguineo_display|default:"—" }}</dd>
+                    {% endif %}
+
+                    <dt class="col-5 text-muted">Telefone</dt>
+                    <dd class="col-7">{{ paciente.telefone|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">E-mail</dt>
+                    <dd class="col-7">{{ paciente.email|default:"—" }}</dd>
+                </dl>
+
+                <h3 class="h6 mt-3 mb-2">Endereço</h3>
+                <dl class="row small mb-0">
+                    <dt class="col-5 text-muted">CEP</dt>
+                    <dd class="col-7">{{ paciente.cep|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">Cidade</dt>
+                    <dd class="col-7">{{ paciente.cidade|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">Estado</dt>
+                    <dd class="col-7">{{ paciente.estado|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">Bairro</dt>
+                    <dd class="col-7">{{ paciente.bairro|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">Rua</dt>
+                    <dd class="col-7">{{ paciente.rua|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">Número</dt>
+                    <dd class="col-7">{{ paciente.numero|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">Complemento</dt>
+                    <dd class="col-7">{{ paciente.complemento|default:"—" }}</dd>
+
+                    {% if paciente.endereco %}
+                    <dt class="col-5 text-muted">Endereço anterior</dt>
+                    <dd class="col-7 text-break">{{ paciente.endereco|linebreaksbr }}</dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header">Responsável Legal</div>
+            <div class="card-body">
+                <dl class="row small mb-0">
+                    <dt class="col-5 text-muted">Nome</dt>
+                    <dd class="col-7">{{ paciente.nome_responsavel|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">Parentesco</dt>
+                    <dd class="col-7">{{ paciente.parentesco_responsavel|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">Telefone</dt>
+                    <dd class="col-7">{{ paciente.telefone_responsavel|default:"—" }}</dd>
+
+                    <dt class="col-5 text-muted">E-mail</dt>
+                    <dd class="col-7">{{ paciente.email_responsavel|default:"—" }}</dd>
+                </dl>
+            </div>
+        </div>
+
+        {% if pode_ver_clinico %}
+        <div class="card">
+            <div class="card-header">Informações de Saúde</div>
+            <div class="card-body">
+                <dl class="row small mb-0">
+                    <dt class="col-5 text-muted">Diagnóstico</dt>
+                    <dd class="col-7">{{ paciente.diagnostico|default:"—"|linebreaksbr }}</dd>
+
+                    <dt class="col-5 text-muted">Alergias</dt>
+                    <dd class="col-7{% if paciente.alergias %} text-danger{% endif %}">{{ paciente.alergias|default:"—"|linebreaksbr }}</dd>
+
+                    <dt class="col-5 text-muted">Medicamentos</dt>
+                    <dd class="col-7">{{ paciente.medicamentos|default:"—"|linebreaksbr }}</dd>
+
+                    <dt class="col-5 text-muted">Observações</dt>
+                    <dd class="col-7">{{ paciente.observacoes|default:"—"|linebreaksbr }}</dd>
+                </dl>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Prontuários -->
+    {% if pode_ver_clinico %}
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-file-medical me-2"></i>Histórico de Registros Clínicos</span>
+                {% if paciente.ativo and request.user.is_profissional %}
+                <a href="{% url 'criar_prontuario' paciente.pk %}" class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus me-1"></i> Novo Registro
+                </a>
+                {% endif %}
+            </div>
+            <div class="card-body p-0">
+                {% if prontuarios %}
+                <div class="list-group list-group-flush">
+                    {% for p in prontuarios %}
+                    <a href="{% url 'detalhe_prontuario' p.pk %}" class="list-group-item list-group-item-action">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <span class="badge bg-primary me-2">{{ p.get_tipo_consulta_display }}</span>
+                                <strong>{{ p.data_consulta|date:"d/m/Y" }}</strong>
+                                {% if p.hora_consulta %} às {{ p.hora_consulta|time:"H:i" }}{% endif %}
+                                <div class="text-muted small mt-1">
+                                    <i class="bi bi-person-badge me-1"></i>
+                                    {{ p.profissional.get_especialidade_display|capfirst }} — {{ p.profissional.nome_completo }}
+                                </div>
+                                <p class="text-muted small mt-1 mb-0">{{ p.evolucao|truncatewords:20 }}</p>
+                            </div>
+                            <i class="bi bi-chevron-right text-muted"></i>
+                        </div>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-5 text-muted">
+                    <i class="bi bi-file-x fs-1"></i>
+                    <p class="mt-2">Nenhum registro clínico ainda.</p>
+                    {% if paciente.ativo and request.user.is_profissional %}
+                    <a href="{% url 'criar_prontuario' paciente.pk %}" class="btn btn-primary btn-sm">
+                        Criar primeiro registro
+                    </a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

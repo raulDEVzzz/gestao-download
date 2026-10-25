@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% block title %}{{ parceiro.nome }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1">
+                <li class="breadcrumb-item"><a href="{% url 'lista_parceiros' %}">Parceiros</a></li>
+                <li class="breadcrumb-item active">{{ parceiro.nome }}</li>
+            </ol>
+        </nav>
+        <h1>
+            {{ parceiro.nome }}
+            <span class="badge bg-light text-dark border ms-2">{{ parceiro.get_tipo_display }}</span>
+            {% if parceiro.ativo %}
+            <span class="badge bg-success ms-1">Ativo</span>
+            {% else %}
+            <span class="badge bg-secondary ms-1">Inativo</span>
+            {% endif %}
+        </h1>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'editar_parceiro' parceiro.pk %}" class="btn btn-outline-primary">
+            <i class="bi bi-pencil me-1"></i> Editar
+        </a>
+        <form method="post" action="{% url 'alternar_ativo_parceiro' parceiro.pk %}">
+            {% csrf_token %}
+            {% if parceiro.ativo %}
+            <button type="submit" class="btn btn-outline-danger">
+                <i class="bi bi-pause-circle me-1"></i> Desativar
+            </button>
+            {% else %}
+            <button type="submit" class="btn btn-outline-success">
+                <i class="bi bi-play-circle me-1"></i> Reativar
+            </button>
+            {% endif %}
+        </form>
+        <a href="{% url 'lista_parceiros' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Voltar
+        </a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-person-lines-fill me-2"></i>Dados do parceiro</div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Documento</dt>
+                    <dd class="col-sm-8">{{ parceiro.documento|default:"—" }}</dd>
+                    <dt class="col-sm-4">Contato responsável</dt>
+                    <dd class="col-sm-8">{{ parceiro.contato_responsavel|default:"—" }}</dd>
+                    <dt class="col-sm-4">Telefone</dt>
+                    <dd class="col-sm-8">{{ parceiro.telefone|default:"—" }}</dd>
+                    <dt class="col-sm-4">E-mail</dt>
+                    <dd class="col-sm-8">
+                        {% if parceiro.email %}<a href="mailto:{{ parceiro.email }}">{{ parceiro.email }}</a>{% else %}—{% endif %}
+                    </dd>
+                    <dt class="col-sm-4">Site</dt>
+                    <dd class="col-sm-8">
+                        {% if parceiro.site %}<a href="{{ parceiro.site }}" target="_blank" rel="noopener noreferrer">{{ parceiro.site }}</a>{% else %}—{% endif %}
+                    </dd>
+                    <dt class="col-sm-4">Endereço</dt>
+                    <dd class="col-sm-8">{{ parceiro.endereco|linebreaksbr|default:"—" }}</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-heart me-2"></i>Como o parceiro ajuda</div>
+            <div class="card-body">{{ parceiro.como_ajudou|linebreaksbr|default:"Não informado." }}</div>
+        </div>
+        <div class="card">
+            <div class="card-header"><i class="bi bi-chat-left-text me-2"></i>Observações</div>
+            <div class="card-body">{{ parceiro.observacoes|linebreaksbr|default:"Sem observações." }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="card mt-4">
+    <div class="card-header"><i class="bi bi-cash-coin me-2"></i>Contribuições</div>
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">Data</th>
+                    <th>Projeto</th>
+                    <th class="text-end">Valor</th>
+                    <th>Status</th>
+                    <th class="pe-3"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for contribuicao in contribuicoes %}
+                <tr>
+                    <td class="ps-3">{{ contribuicao.data|date:"d/m/Y" }}</td>
+                    <td>
+                        {% if contribuicao.projeto %}
+                        <a href="{% url 'detalhe_projeto' contribuicao.projeto.pk %}" class="text-decoration-none">{{ contribuicao.projeto.nome }}</a>
+                        {% else %}
+                        <span class="text-muted">Sem projeto</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">R$ {{ contribuicao.valor|floatformat:"2g" }}</td>
+                    <td>{{ contribuicao.get_status_display }}</td>
+                    <td class="text-end pe-3">
+                        <a href="{% url 'detalhe_contribuicao' contribuicao.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
+                            <i class="bi bi-eye"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Nenhuma contribuição registrada.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

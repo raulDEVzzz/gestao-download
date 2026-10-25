@@ -1,0 +1,197 @@
+import os
+import secrets
+from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+def env_bool(name, default):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized in {'1', 'true', 'yes', 'on'}:
+        return True
+    if normalized in {'0', 'false', 'no', 'off'}:
+        return False
+    raise ImproperlyConfigured(f'{name} deve ser true/false (ou 1/0).')
+
+
+DEBUG = env_bool('DEBUG', False)
+
+SECRET_KEY = os.getenv('SECRET_KEY', '').strip()
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = secrets.token_urlsafe(50)
+    else:
+        raise ImproperlyConfigured('Defina uma SECRET_KEY forte no ambiente antes de iniciar o sistema.')
+if not DEBUG and (len(SECRET_KEY) < 50 or SECRET_KEY.startswith('django-insecure-')):
+    raise ImproperlyConfigured('Em produção, SECRET_KEY deve ser exclusiva e forte (mínimo de 50 caracteres).')
+
+allowed_hosts_setting = os.getenv('ALLOWED_HOSTS', '').strip()
+if allowed_hosts_setting:
+    ALLOWED_HOSTS = [host.strip() for host in allowed_hosts_setting.split(',') if host.strip()]
+else:
+    ALLOWED_HOSTS = []
+if not ALLOWED_HOSTS:
+    if DEBUG:
+        ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+    else:
+        raise ImproperlyConfigured('Defina ALLOWED_HOSTS explicitamente antes de iniciar em produção.')
+if not DEBUG and '*' in ALLOWED_HOSTS:
+    raise ImproperlyConfigured('ALLOWED_HOSTS não pode conter * em produção.')
+
+SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', not DEBUG)
+SESSION_COOKIE_SECURE = env_bool('SESSION_COOKIE_SECURE', not DEBUG)
+CSRF_COOKIE_SECURE = env_bool('CSRF_COOKIE_SECURE', not DEBUG)
+SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '31536000' if not DEBUG else '0'))
+if SECURE_HSTS_SECONDS < 0:
+    raise ImproperlyConfigured('SECURE_HSTS_SECONDS não pode ser negativo.')
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', False)
+SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', False)
+if env_bool('USE_X_FORWARDED_PROTO', False):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+    # Apps do projeto
+    'usuarios',
+    'pacientes',
+    'prontuarios',
+    'parceiros',
+    'financeiro',
+]
+
+MIDDLEWARE = [
+    'django.middleware.security.SecurityMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'usuarios.middleware.UsuarioAtivoMiddleware',
+    'usuarios.middleware.SenhaProvisoriaMiddleware',
+    'usuarios.middleware.RestricaoAcessoMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+]
+
+ROOT_URLCONF = 'core.urls'
+
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [BASE_DIR / 'templates'],
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.debug',
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
+                'pacientes.context_processors.totais_menu',
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = 'core.wsgi.application'
+
+# Banco de dados: usa PostgreSQL se DATABASE_URL estiver configurado, senão SQLite
+DATABASE_URL = os.getenv('DATABASE_URL', '')
+
+if DATABASE_URL:
+    import urllib.parse
+    url = urllib.parse.urlparse(DATABASE_URL)
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': url.path[1:],
+            'USER': url.username,
+            'PASSWORD': url.password,
+            'HOST': url.hostname,
+            'PORT': url.port or 5432,
+            'OPTIONS': {'sslmode': 'require'},
+        }
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
+
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
+]
+
+LANGUAGE_CODE = 'pt-br'
+TIME_ZONE = 'America/Sao_Paulo'
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = '/static/'
+STATICFILES_DIRS = [BASE_DIR / 'static']
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+PRIVATE_MEDIA_ROOT = BASE_DIR / 'private_media'
+ANEXO_MAX_BYTES = 10 * 1024 * 1024
+ANEXO_EXTENSOES = {'pdf', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'odt'}
+ANEXO_CONTENT_TYPES = {
+    'pdf': 'application/pdf',
+    'png': 'image/png',
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'webp': 'image/webp',
+    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'odt': 'application/vnd.oasis.opendocument.text',
+}
+
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Autenticação
+LOGIN_URL = '/usuarios/login/'
+LOGIN_REDIRECT_URL = '/'
+LOGOUT_REDIRECT_URL = '/usuarios/login/'
+
+AUTH_USER_MODEL = 'usuarios.Usuario'
+
+TRUSTED_PROXIES = [item.strip() for item in os.getenv('TRUSTED_PROXIES', '').split(',') if item.strip()]
+
+ACESSO_RESTRITO_ATIVO = env_bool('ACESSO_RESTRITO_ATIVO', False)
+ACESSO_HORARIO_INICIO = os.getenv('ACESSO_HORARIO_INICIO', '08:00').strip() or '08:00'
+ACESSO_HORARIO_FIM = os.getenv('ACESSO_HORARIO_FIM', '18:00').strip() or '18:00'
+ACESSO_REDES_PERMITIDAS = [
+    item.strip()
+    for item in os.getenv(
+        'ACESSO_REDES_PERMITIDAS',
+        '127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
+    ).split(',')
+    if item.strip()
+]
+LIMITES_BLOQUEIO_USUARIO = [(5, 15 * 60), (10, 60 * 60), (15, 24 * 60 * 60)]
+LIMITES_BLOQUEIO_IP = [(20, 15 * 60), (40, 60 * 60)]
+
+ENTIDADE_NOME = os.getenv('ENTIDADE_NOME', '').strip()
+ENTIDADE_CNPJ = os.getenv('ENTIDADE_CNPJ', '').strip()
+ENTIDADE_ENDERECO = os.getenv('ENTIDADE_ENDERECO', '').strip()
+ENTIDADE_TELEFONE = os.getenv('ENTIDADE_TELEFONE', '').strip()
+ENTIDADE_EMAIL = os.getenv('ENTIDADE_EMAIL', '').strip()
+ENTIDADE_LOGO = os.getenv('ENTIDADE_LOGO', 'static/img/logo_equipe_relatorio.png').strip()
+WHATSAPP_MENSAGEM_ANIVERSARIO = os.getenv('WHATSAPP_MENSAGEM_ANIVERSARIO', '').strip() or (
+    'Olá, {nome}! Feliz aniversário! Com carinho, {entidade}.'
+)

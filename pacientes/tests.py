@@ -1,0 +1,194 @@
+from io import StringIO
+from django.core.management import call_command
+from django.test import TestCase
+from django.urls import reverse
+from usuarios.models import Usuario
+from .forms import PacienteForm
+from .models import Paciente
+
+
+class EnderecoTests(TestCase):
+    def dados(self, **extras):
+        return dict(nome='Paciente teste', data_nascimento='2010-01-01', sexo='F',
+                    nome_responsavel='Responsável teste', telefone_responsavel='43999999999',
+                    telefone='43999999999', parentesco_responsavel='Mãe',
+                    rua='Rua Lapa', numero='s/n', bairro='Centro', cidade='Apucarana',
+                    estado='PR', **extras)
+
+    def test_cadastro_e_edicao_preservam_endereco_anterior(self):
+        form = PacienteForm(data=self.dados())
+        self.assertTrue(form.is_valid(), form.errors)
+        paciente = form.save()
+        paciente.endereco = 'Texto anterior com complemento e CEP'
+        paciente.save()
+        dados = self.dados()
+        dados['numero'] = '233'
+        form = PacienteForm(data=dados, instance=paciente)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        paciente.refresh_from_db()
+        self.assertEqual(paciente.numero, '233')
+        self.assertEqual(paciente.estado, 'PR')
+        self.assertEqual(paciente.endereco, 'Texto anterior com complemento e CEP')
+        self.assertNotIn('endereco', form.fields)
+
+    def test_estado_invalido_rejeitado(self):
+        dados = self.dados()
+        dados['estado'] = 'XX'
+        form = PacienteForm(data=dados)
+        self.assertFalse(form.is_valid())
+        self.assertIn('estado', form.errors)
+
+    def test_cep_salvo_separado_e_normalizado(self):
+        form = PacienteForm(data=self.dados(cep='01001000'))
+        self.assertTrue(form.is_valid(), form.errors)
+        paciente = form.save()
+        paciente.refresh_from_db()
+        self.assertEqual(paciente.cep, '01001-000')
+        self.assertEqual(paciente.rua, 'Rua Lapa')
+
+    def test_cep_invalido_rejeitado(self):
+        form = PacienteForm(data=self.dados(cep='123'))
+        self.assertFalse(form.is_valid())
+        self.assertIn('cep', form.errors)
+
+    def test_nascimento_mesmo_formato_no_cadastro_e_edicao(self):
+        dados = self.dados()
+        dados['data_nascimento'] = '10/04/2010'
+        form = PacienteForm(data=dados)
+        self.assertTrue(form.is_valid(), form.errors)
+        paciente = form.save()
+        edicao = PacienteForm(instance=paciente)
+        self.assertIn('value="10/04/2010"', str(edicao['data_nascimento']))
+        self.assertIn('placeholder="dd/mm/aaaa"', str(PacienteForm()['data_nascimento']))
+
+    def test_nascimento_invalido_e_futuro_rejeitados(self):
+        for nascimento in ['31/02/2010', '01/01/2999']:
+            dados = self.dados()
+            dados['data_nascimento'] = nascimento
+            form = PacienteForm(data=dados)
+            self.assertFalse(form.is_valid())
+            self.assertIn('data_nascimento', form.errors)
+
+    def test_cpf_valido_com_e_sem_formatacao(self):
+        for cpf in ['11144477735', '111.444.777-35', '01234567890']:
+            form = PacienteForm(data=self.dados(cpf=cpf))
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertRegex(form.cleaned_data['cpf'], r'^[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}$')
+
+    def test_cpf_invalido_rejeitado(self):
+        for cpf in ['11144477734', '11144477725', '123', 'abc11144477735', '111.444777-35'] + [str(i) * 11 for i in range(10)]:
+            form = PacienteForm(data=self.dados(cpf=cpf))
+            self.assertFalse(form.is_valid(), cpf)
+            self.assertIn('cpf', form.errors)
+
+    def test_cpf_opcional_e_salvo_normalizado(self):
+        form = PacienteForm(data=self.dados(cpf=''))
+        self.assertTrue(form.is_valid(), form.errors)
+        form = PacienteForm(data=self.dados(cpf='11144477735'))
+        self.assertTrue(form.is_valid(), form.errors)
+        paciente = form.save()
+        paciente.refresh_from_db()
+        self.assertEqual(paciente.cpf, '111.444.777-35')
+
+
+class CadastroObrigatorioTests(TestCase):
+    def dados(self, **extras):
+        dados = dict(nome='Paciente obrigatório', data_nascimento='2010-01-01', sexo='F',
+                     nome_responsavel='Responsável teste', telefone_responsavel='43999999999',
+                     telefone='43999999999', parentesco_responsavel='Mãe')
+        dados.update(extras)
+        return dados
+
+    def test_paciente_exige_telefone_e_parentesco(self):
+        for campo in ['telefone', 'parentesco_responsavel']:
+            for valor in ['', '   ']:
+                dados = self.dados(**{campo: valor})
+                form = PacienteForm(data=dados)
+                self.assertFalse(form.is_valid(), campo)
+                self.assertIn(campo, form.errors)
+
+    def test_telefone_formatado_e_normalizado(self):
+        form = PacienteForm(data=self.dados(telefone='43 99999 9999'))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['telefone'], '(43) 99999-9999')
+        paciente = form.save()
+        paciente.refresh_from_db()
+        self.assertEqual(paciente.telefone, '(43) 99999-9999')
+
+    def test_comando_lista_cadastros_incompletos_sem_inventar_dados(self):
+        incompleto = Usuario.objects.create_user(username='sem_telefone', perfil='admin', telefone='')
+        completo = Usuario.objects.create_user(username='com_telefone', perfil='admin', telefone='43999999999')
+        paciente = Paciente.objects.create(
+            nome='Paciente incompleto', data_nascimento='2010-01-01', sexo='F',
+            telefone='', nome_responsavel='Responsável', parentesco_responsavel='',
+            telefone_responsavel='43999999999',
+        )
+        completo_paciente = Paciente.objects.create(
+            nome='Paciente completo', data_nascimento='2010-01-01', sexo='F',
+            telefone='43999999999', nome_responsavel='Responsável',
+            parentesco_responsavel='Mãe', telefone_responsavel='43999999999',
+        )
+        saida = StringIO()
+        call_command('listar_cadastros_incompletos', stdout=saida)
+        texto = saida.getvalue()
+        self.assertIn(incompleto.username, texto)
+        self.assertIn(paciente.nome, texto)
+        self.assertNotIn(completo.username, texto)
+        self.assertNotIn(completo_paciente.nome, texto)
+        incompleto.refresh_from_db()
+        paciente.refresh_from_db()
+        self.assertEqual(incompleto.telefone, '')
+        self.assertEqual(paciente.telefone, '')
+
+
+class BuscaTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.profissional = Usuario.objects.create_user(
+            username='prof_busca', perfil='profissional', telefone='43999999999',
+        )
+        cls.outro = Usuario.objects.create_user(
+            username='outro_busca', perfil='profissional', telefone='43999999999',
+        )
+        cls.jose = Paciente.objects.create(
+            nome='José da Silva', data_nascimento='2010-01-01', sexo='M',
+            telefone='43999999999', parentesco_responsavel='Pai',
+            nome_responsavel='Conceição Silva', cpf='111.444.777-35',
+            telefone_responsavel='43999999999',
+        )
+        cls.sao = Paciente.objects.create(
+            nome='São João', data_nascimento='2011-01-01', sexo='M',
+            telefone='43999999999', parentesco_responsavel='Mãe',
+            nome_responsavel='Maria São', telefone_responsavel='43999999999',
+        )
+        cls.maria = Paciente.objects.create(
+            nome='Maria Souza', data_nascimento='2012-01-01', sexo='F',
+            telefone='43999999999', parentesco_responsavel='Avó',
+            nome_responsavel='Ana Souza', telefone_responsavel='43999999999',
+        )
+        cls.jose.profissionais.add(cls.profissional)
+        cls.sao.profissionais.add(cls.profissional)
+        cls.maria.profissionais.add(cls.outro)
+
+    def test_busca_ignora_acentos_e_caixa(self):
+        self.client.force_login(self.profissional)
+        for termo in ['jose', 'JOSÉ']:
+            self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': termo}), self.jose.nome)
+        self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': 'conceicao'}), self.jose.nome)
+        self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': 'SAO'}), self.sao.nome)
+        self.assertNotContains(self.client.get(reverse('lista_pacientes'), {'q': 'maria'}), self.jose.nome)
+
+    def test_busca_por_cpf_e_nome_do_responsavel(self):
+        self.client.force_login(self.profissional)
+        self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': '111.444.777-35'}), self.jose.nome)
+        self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': 'conceicao'}), self.jose.nome)
+
+    def test_busca_respeita_vinculo_do_profissional(self):
+        self.client.force_login(self.profissional)
+        resposta = self.client.get(reverse('lista_pacientes'), {'q': 'Maria Souza'})
+        self.assertNotIn(self.maria, list(resposta.context['page_obj']))
+        self.client.force_login(self.outro)
+        resposta = self.client.get(reverse('lista_pacientes'), {'q': 'José da Silva'})
+        self.assertNotIn(self.jose, list(resposta.context['page_obj']))
+        self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': 'Maria Souza'}), self.maria.nome)

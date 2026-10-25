@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-cash-coin me-2"></i>{{ titulo }}</h1>
+    {% if contribuicao %}
+    <a href="{% url 'detalhe_contribuicao' contribuicao.pk %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Voltar
+    </a>
+    {% else %}
+    <a href="{% url 'lista_contribuicoes' %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Voltar
+    </a>
+    {% endif %}
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card">
+            <div class="card-body p-4">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                    {% endif %}
+
+                    <div class="section-title">Origem</div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.parceiro.id_for_label }}">{{ form.parceiro.label }}</label>
+                            {{ form.parceiro }}
+                            {% for erro in form.parceiro.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.doador_nome.id_for_label }}">{{ form.doador_nome.label }}</label>
+                            {{ form.doador_nome }}
+                            <div class="form-text">Informe um parceiro ou o nome do doador.</div>
+                            {% for erro in form.doador_nome.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.projeto.id_for_label }}">{{ form.projeto.label }}</label>
+                            {{ form.projeto }}
+                            {% for erro in form.projeto.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="{{ form.valor.id_for_label }}">{{ form.valor.label }}</label>
+                            {{ form.valor }}
+                            {% for erro in form.valor.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="{{ form.data.id_for_label }}">{{ form.data.label }}</label>
+                            {{ form.data }}
+                            {% for erro in form.data.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="section-title">Pagamento</div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.forma_pagamento.id_for_label }}">{{ form.forma_pagamento.label }}</label>
+                            {{ form.forma_pagamento }}
+                            {% for erro in form.forma_pagamento.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
+                            {{ form.status }}
+                            {% for erro in form.status.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="{{ form.observacoes.id_for_label }}">{{ form.observacoes.label }}</label>
+                            {{ form.observacoes }}
+                            {% for erro in form.observacoes.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-1"></i> Salvar
+                        </button>
+                        <a href="{% url 'lista_contribuicoes' %}" class="btn btn-outline-secondary">Cancelar</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% block title %}{{ titulo_lista }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-people me-2"></i>{{ titulo_lista }}</h1>
+    {% if request.user.is_admin %}
+    <a href="{% url 'criar_paciente' %}" class="btn btn-primary">
+        <i class="bi bi-person-plus me-1"></i> Novo Paciente
+    </a>
+    {% endif %}
+</div>
+
+<!-- Busca -->
+<div class="card mb-4">
+    <div class="card-body py-3">
+        <form method="get" class="d-flex gap-2">
+            <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Nome, CPF, responsável ou nascimento (dd/mm/aaaa)">
+            <select name="status" class="form-select" style="max-width: 180px" aria-label="Situação dos pacientes">
+                <option value="ativos" {% if status == 'ativos' %}selected{% endif %}>Ativos</option>
+                <option value="arquivados" {% if status == 'arquivados' %}selected{% endif %}>Arquivados</option>
+            </select>
+            <button type="submit" class="btn btn-primary px-4">
+                <i class="bi bi-search"></i>
+            </button>
+            {% if query %}
+            <a href="{% url url_lista %}?status={{ status }}" class="btn btn-outline-secondary">Limpar</a>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% for paciente in page_obj %}
+    <div class="col-sm-6 col-lg-4">
+        <div class="card h-100 hover-shadow">
+            <div class="card-body">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    {% if paciente.foto %}
+                        <img src="{% url 'foto_paciente' paciente.pk %}" class="paciente-avatar" alt="{{ paciente.nome }}">
+                    {% else %}
+                        <div class="paciente-avatar-placeholder">{{ paciente.nome|first|upper }}</div>
+                    {% endif %}
+                    <div>
+                        <h6 class="fw-bold mb-0">{{ paciente.nome }}</h6>
+                        <small class="text-muted">{{ paciente.idade }} anos &bull; {{ paciente.get_sexo_display }}</small>
+                    </div>
+                </div>
+                {% if not todos %}
+                <div class="small text-muted">
+                    <i class="bi bi-person me-1"></i> {{ paciente.nome_responsavel }}<br>
+                    <i class="bi bi-telephone me-1"></i> {{ paciente.telefone_responsavel|default:"—" }}
+                </div>
+                {% endif %}
+                {% if paciente.aniversario_hoje %}
+                <div class="badge bg-success mt-2">🎂 Aniversário hoje!</div>
+                {% elif paciente.aniversario_esta_semana %}
+                <div class="badge bg-warning text-dark mt-2">🎁 Aniversário esta semana</div>
+                {% endif %}
+            </div>
+            <div class="card-footer bg-transparent border-top-0 pt-0">
+                {% if todos %}
+                    {% if paciente.acompanhado %}
+                    <span class="badge bg-success mb-2">Já acompanha</span>
+                    <a href="{% url 'detalhe_paciente' paciente.pk %}" class="btn btn-sm btn-primary w-100">Ver paciente <i class="bi bi-arrow-right ms-1"></i></a>
+                    {% elif not paciente.ativo %}
+                    <span class="badge bg-secondary w-100">Paciente arquivado; vínculo indisponível</span>
+                    {% elif paciente.solicitacao_pendente %}
+                    <span class="badge bg-warning text-dark w-100">Solicitação pendente de aprovação</span>
+                    {% else %}
+                    <form method="post" action="{% url 'adicionar_meu_paciente' paciente.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-primary w-100"><i class="bi bi-person-plus me-1"></i> Solicitar acompanhamento</button>
+                    </form>
+                    {% endif %}
+                {% else %}
+                <a href="{% url 'detalhe_paciente' paciente.pk %}" class="btn btn-sm btn-primary w-100">
+                    Ver paciente <i class="bi bi-arrow-right ms-1"></i>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12">
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-person-x fs-1"></i>
+            <p class="mt-2">Nenhum paciente encontrado.</p>
+            {% if request.user.is_profissional and not todos %}<a href="{% url 'todos_pacientes' %}" class="btn btn-primary">Escolher em Todos os Pacientes</a>{% endif %}
+            {% if request.user.is_admin %}
+            <a href="{% url 'criar_paciente' %}" class="btn btn-primary">Cadastrar primeiro paciente</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if page_obj.has_other_pages %}
+<div class="d-flex justify-content-center mt-4">
+    <nav>
+        <ul class="pagination">
+            {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="?status={{ status }}&amp;page={{ page_obj.previous_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}">Anterior</a>
+            </li>
+            {% endif %}
+            <li class="page-item active">
+                <span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+            </li>
+            {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="?status={{ status }}&amp;page={{ page_obj.next_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}">Próxima</a>
+            </li>
+            {% endif %}
+        </ul>
+    </nav>
+</div>
+{% endif %}
+{% endblock %}

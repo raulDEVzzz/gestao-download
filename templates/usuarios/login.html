@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<div class="login-wrapper">
+    <div class="login-card">
+        <div class="text-center mb-3">
+            <img src="{% static 'img/logo_download.png' %}" alt="DownLoAd" class="img-fluid" style="max-height: 70px;">
+        </div>
+        <p class="text-center text-muted mb-4">Sistema de Gestão — Faça seu login</p>
+
+        <form method="post">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label">{{ form.username.label }}</label>
+                {{ form.username }}
+            </div>
+            <div class="mb-4">
+                <label class="form-label">{{ form.password.label }}</label>
+                {{ form.password }}
+            </div>
+            <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+                <i class="bi bi-box-arrow-in-right me-2"></i> Entrar
+            </button>
+        </form>
+
+        {% if form.errors %}
+        <div class="alert alert-danger mt-3 mb-0">
+            Usuário ou senha inválidos.
+        </div>
+        {% endif %}
+
+        <hr class="mt-4">
+        <p class="text-center text-muted small mb-0">
+            Associação DownLoAd &mdash; Acesso restrito a colaboradores autorizados.
+        </p>
+    </div>
+</div>
+{% endblock %}

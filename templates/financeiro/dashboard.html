@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+{% block title %}Financeiro{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-cash-coin me-2"></i>Financeiro</h1>
+    <div class="d-flex gap-2">
+        <a href="{% url 'criar_projeto' %}" class="btn btn-primary">
+            <i class="bi bi-plus-lg me-1"></i> Novo Projeto
+        </a>
+        <a href="{% url 'criar_contribuicao' %}" class="btn btn-outline-primary">
+            <i class="bi bi-plus-lg me-1"></i> Nova Contribuição
+        </a>
+        <a href="{% url 'criar_despesa' %}" class="btn btn-outline-primary">
+            <i class="bi bi-plus-lg me-1"></i> Nova Despesa
+        </a>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label" for="data_inicio">Data inicial</label>
+                <input type="date" class="form-control" id="data_inicio" name="data_inicio" value="{{ data_inicio }}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="data_fim">Data final</label>
+                <input type="date" class="form-control" id="data_fim" name="data_fim" value="{{ data_fim }}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="projeto">Projeto</label>
+                <select class="form-select" id="projeto" name="projeto">
+                    <option value="">Todos os projetos</option>
+                    {% for projeto in projetos %}
+                    <option value="{{ projeto.pk }}" {% if projeto_selecionado and projeto_selecionado.pk == projeto.pk %}selected{% endif %}>{{ projeto.nome }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary flex-grow-1">
+                    <i class="bi bi-search me-1"></i> Filtrar
+                </button>
+                <a href="{% url 'dashboard_financeiro' %}" class="btn btn-outline-secondary" title="Limpar filtros">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total recebido</div>
+                <div class="fs-4 fw-semibold text-success">R$ {{ total_recebido|floatformat:"2g" }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total pago</div>
+                <div class="fs-4 fw-semibold text-danger">R$ {{ total_pago|floatformat:"2g" }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Saldo</div>
+                <div class="fs-4 fw-semibold {% if saldo < 0 %}text-danger{% else %}text-primary{% endif %}">R$ {{ saldo|floatformat:"2g" }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-diagram-3 me-2"></i>Resumo por projeto</span>
+        <a href="{% url 'lista_projetos' %}" class="btn btn-sm btn-outline-primary">Ver projetos</a>
+    </div>
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">Projeto</th>
+                    <th class="text-end">Recebido</th>
+                    <th class="text-end">Custo</th>
+                    <th class="text-end pe-3">Saldo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for linha in por_projeto %}
+                <tr>
+                    <td class="ps-3">
+                        {% if linha.projeto %}
+                        <a href="{% url 'detalhe_projeto' linha.projeto.pk %}" class="fw-semibold text-decoration-none">{{ linha.projeto.nome }}</a>
+                        {% else %}
+                        <span class="text-muted">Sem projeto</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">R$ {{ linha.recebido|floatformat:"2g" }}</td>
+                    <td class="text-end">R$ {{ linha.custo|floatformat:"2g" }}</td>
+                    <td class="text-end pe-3 {% if linha.saldo < 0 %}text-danger{% endif %}">R$ {{ linha.saldo|floatformat:"2g" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4" class="text-center text-muted py-4">Nenhum lançamento encontrado.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

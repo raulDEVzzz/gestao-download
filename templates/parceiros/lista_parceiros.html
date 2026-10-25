@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}Parceiros{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-handshake me-2"></i>Parceiros</h1>
+    <a href="{% url 'criar_parceiro' %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i> Novo Parceiro
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label" for="q">Buscar</label>
+                <input type="search" class="form-control" id="q" name="q" value="{{ query }}" placeholder="Nome, documento, contato ou e-mail">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="tipo">Tipo</label>
+                <select class="form-select" id="tipo" name="tipo">
+                    <option value="">Todos</option>
+                    {% for valor, rotulo in tipos %}
+                    <option value="{{ valor }}" {% if tipo == valor %}selected{% endif %}>{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="ativo">Status</label>
+                <select class="form-select" id="ativo" name="ativo">
+                    <option value="ativos" {% if ativo == 'ativos' %}selected{% endif %}>Ativos</option>
+                    <option value="inativos" {% if ativo == 'inativos' %}selected{% endif %}>Inativos</option>
+                    <option value="todos" {% if ativo == 'todos' %}selected{% endif %}>Todos</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary flex-grow-1">
+                    <i class="bi bi-search me-1"></i> Filtrar
+                </button>
+                <a href="{% url 'lista_parceiros' %}" class="btn btn-outline-secondary" title="Limpar filtros">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">Nome</th>
+                    <th>Tipo</th>
+                    <th>Contato</th>
+                    <th>Telefone</th>
+                    <th>Status</th>
+                    <th class="text-end pe-3">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for parceiro in page_obj %}
+                <tr>
+                    <td class="ps-3">
+                        <a href="{% url 'detalhe_parceiro' parceiro.pk %}" class="fw-semibold text-decoration-none">
+                            {{ parceiro.nome }}
+                        </a>
+                        {% if parceiro.documento %}<small class="d-block text-muted">{{ parceiro.documento }}</small>{% endif %}
+                    </td>
+                    <td>{{ parceiro.get_tipo_display }}</td>
+                    <td>{{ parceiro.contato_responsavel|default:"—" }}</td>
+                    <td>{{ parceiro.telefone|default:"—" }}</td>
+                    <td>
+                        {% if parceiro.ativo %}
+                        <span class="badge bg-success">Ativo</span>
+                        {% else %}
+                        <span class="badge bg-secondary">Inativo</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end pe-3">
+                        <a href="{% url 'detalhe_parceiro' parceiro.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
+                            <i class="bi bi-eye"></i>
+                        </a>
+                        <a href="{% url 'editar_parceiro' parceiro.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
+                            <i class="bi bi-pencil"></i>
+                        </a>
+                        <form method="post" action="{% url 'alternar_ativo_parceiro' parceiro.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            {% if parceiro.ativo %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Desativar">
+                                <i class="bi bi-pause-circle"></i>
+                            </button>
+                            {% else %}
+                            <button type="submit" class="btn btn-sm btn-outline-success" title="Reativar">
+                                <i class="bi bi-play-circle"></i>
+                            </button>
+                            {% endif %}
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">Nenhum parceiro encontrado.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+    <div class="card-footer d-flex justify-content-center">
+        {% include 'partials/paginacao.html' %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,168 @@
+from django import forms
+from django.contrib.auth import password_validation
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm, UserChangeForm
+from django.core.exceptions import ValidationError
+from core.texto import normalizar_telefone
+from .models import Usuario
+from .regras import campo_administrador_invalido, validar_ultimo_administrador
+
+
+class LoginForm(AuthenticationForm):
+    username = forms.CharField(
+        label='Usuário',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nome de usuário'})
+    )
+    password = forms.CharField(
+        label='Senha',
+        widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Senha'})
+    )
+
+
+class UsuarioCriacaoForm(UserCreationForm):
+    first_name = forms.CharField(
+        label='Nome',
+        max_length=150,
+        widget=forms.TextInput(attrs={'class': 'form-control'})
+    )
+    last_name = forms.CharField(
+        label='Sobrenome',
+        max_length=150,
+        widget=forms.TextInput(attrs={'class': 'form-control'})
+    )
+
+    class Meta:
+        model = Usuario
+        fields = ['username', 'first_name', 'last_name', 'email', 'perfil',
+                  'especialidade', 'registro_profissional', 'telefone', 'password1', 'password2']
+        widgets = {
+            'username': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'perfil': forms.Select(attrs={'class': 'form-select', 'id': 'id_perfil'}),
+            'especialidade': forms.Select(attrs={'class': 'form-select', 'id': 'id_especialidade'}),
+            'registro_profissional': forms.TextInput(attrs={'class': 'form-control'}),
+            'telefone': forms.TextInput(attrs={'class': 'form-control', 'type': 'tel', 'inputmode': 'tel', 'autocomplete': 'tel-national', 'placeholder': 'Ex.: (43) 99999-9999', 'maxlength': 15}),
+        }
+
+    def clean_username(self):
+        username = self.cleaned_data.get('username')
+        if Usuario.objects.filter(username=username).exists():
+            raise forms.ValidationError('Este nome de usuário já está cadastrado. Por favor, escolha outro.')
+        return username
+
+    def clean_telefone(self):
+        telefone = normalizar_telefone(self.cleaned_data.get('telefone'))
+        if not telefone:
+            raise forms.ValidationError('Informe o telefone.')
+        return telefone
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['password1'].widget.attrs['class'] = 'form-control'
+        self.fields['password2'].widget.attrs['class'] = 'form-control'
+
+    def save(self, commit=True):
+        usuario = super().save(commit=commit)
+        usuario.deve_trocar_senha = True
+        if commit:
+            usuario.save(update_fields=['deve_trocar_senha'])
+        return usuario
+
+
+class RedefinirSenhaForm(forms.Form):
+    nova_senha = forms.CharField(
+        label='Senha temporária',
+        widget=forms.PasswordInput(attrs={'class': 'form-control', 'autocomplete': 'new-password'}),
+    )
+    confirmacao = forms.CharField(
+        label='Confirme a senha temporária',
+        widget=forms.PasswordInput(attrs={'class': 'form-control', 'autocomplete': 'new-password'}),
+    )
+
+    def __init__(self, *args, usuario, **kwargs):
+        self.usuario = usuario
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        dados = super().clean()
+        senha = dados.get('nova_senha')
+        if senha and dados.get('confirmacao') != senha:
+            self.add_error('confirmacao', 'As senhas não conferem.')
+        if senha:
+            try:
+                password_validation.validate_password(senha, self.usuario)
+            except ValidationError as erro:
+                self.add_error('nova_senha', erro)
+        return dados
+
+
+class UsuarioEdicaoForm(UserChangeForm):
+    password = None  # Remove campo de senha do form de edição
+
+    first_name = forms.CharField(
+        label='Nome',
+        max_length=150,
+        widget=forms.TextInput(attrs={'class': 'form-control'})
+    )
+    last_name = forms.CharField(
+        label='Sobrenome',
+        max_length=150,
+        widget=forms.TextInput(attrs={'class': 'form-control'})
+    )
+
+    class Meta:
+        model = Usuario
+        fields = ['username', 'first_name', 'last_name', 'email', 'perfil',
+                  'especialidade', 'registro_profissional', 'telefone', 'ativo']
+        widgets = {
+            'username': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'perfil': forms.Select(attrs={'class': 'form-select', 'id': 'id_perfil'}),
+            'especialidade': forms.Select(attrs={'class': 'form-select', 'id': 'id_especialidade'}),
+            'registro_profissional': forms.TextInput(attrs={'class': 'form-control'}),
+            'telefone': forms.TextInput(attrs={'class': 'form-control', 'type': 'tel', 'inputmode': 'tel', 'autocomplete': 'tel-national', 'placeholder': 'Ex.: (43) 99999-9999', 'maxlength': 15}),
+            'ativo': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.solicitante = user
+        super().__init__(*args, **kwargs)
+
+    def clean_telefone(self):
+        telefone = normalizar_telefone(self.cleaned_data.get('telefone'))
+        if not telefone:
+            raise forms.ValidationError('Informe o telefone.')
+        return telefone
+
+    def clean(self):
+        dados = super().clean()
+        perfil = dados.get('perfil')
+        ativo = dados.get('ativo')
+        if perfil is not None and ativo is not None:
+            try:
+                validar_ultimo_administrador(
+                    self.instance, perfil, ativo, self.instance.is_active,
+                )
+            except ValidationError as erro:
+                self.add_error(campo_administrador_invalido(ativo, self.instance.is_active), erro)
+        return dados
+
+
+class UsuarioAdminForm(UserChangeForm):
+    class Meta:
+        model = Usuario
+        fields = '__all__'
+
+    def clean(self):
+        dados = super().clean()
+        perfil = dados.get('perfil')
+        ativo = dados.get('ativo')
+        is_active = dados.get('is_active')
+        is_superuser = dados.get('is_superuser', self.instance.is_superuser)
+        if perfil is not None and ativo is not None and is_active is not None:
+            try:
+                validar_ultimo_administrador(
+                    self.instance, perfil, ativo, is_active, is_superuser,
+                )
+            except ValidationError as erro:
+                self.add_error(campo_administrador_invalido(ativo, is_active), erro)
+        return dados

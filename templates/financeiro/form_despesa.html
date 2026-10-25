@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% block title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-receipt me-2"></i>{{ titulo }}</h1>
+    {% if despesa %}
+    <a href="{% url 'detalhe_despesa' despesa.pk %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Voltar
+    </a>
+    {% else %}
+    <a href="{% url 'lista_despesas' %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Voltar
+    </a>
+    {% endif %}
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card">
+            <div class="card-body p-4">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                    {% endif %}
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-8">
+                            <label class="form-label" for="{{ form.descricao.id_for_label }}">{{ form.descricao.label }}</label>
+                            {{ form.descricao }}
+                            {% for erro in form.descricao.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="{{ form.categoria.id_for_label }}">{{ form.categoria.label }}</label>
+                            {{ form.categoria }}
+                            {% for erro in form.categoria.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.projeto.id_for_label }}">{{ form.projeto.label }}</label>
+                            {{ form.projeto }}
+                            {% for erro in form.projeto.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.fornecedor.id_for_label }}">{{ form.fornecedor.label }}</label>
+                            {{ form.fornecedor }}
+                            {% for erro in form.fornecedor.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="section-title">Pagamento</div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-3">
+                            <label class="form-label" for="{{ form.valor.id_for_label }}">{{ form.valor.label }}</label>
+                            {{ form.valor }}
+                            {% for erro in form.valor.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="{{ form.data.id_for_label }}">{{ form.data.label }}</label>
+                            {{ form.data }}
+                            {% for erro in form.data.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="{{ form.forma_pagamento.id_for_label }}">{{ form.forma_pagamento.label }}</label>
+                            {{ form.forma_pagamento }}
+                            {% for erro in form.forma_pagamento.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
+                            {{ form.status }}
+                            {% for erro in form.status.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="{{ form.observacoes.id_for_label }}">{{ form.observacoes.label }}</label>
+                            {{ form.observacoes }}
+                            {% for erro in form.observacoes.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-1"></i> Salvar
+                        </button>
+                        <a href="{% url 'lista_despesas' %}" class="btn btn-outline-secondary">Cancelar</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

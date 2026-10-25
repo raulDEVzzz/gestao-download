@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}Arquivar paciente{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Arquivar paciente</h1></div>
+<div class="card"><div class="card-body">
+    <p>Deseja arquivar o cadastro de <strong>{{ paciente.nome }}</strong>?</p>
+    <p>O paciente sairá da lista de ativos. Os dados, vínculos e prontuários serão preservados e poderão ser consultados na lista de arquivados. Um administrador poderá reativá-lo.</p>
+    <form method="post">
+        {% csrf_token %}
+        <button class="btn btn-warning" type="submit">Arquivar paciente</button>
+        <a class="btn btn-outline-secondary" href="{% url 'detalhe_paciente' paciente.pk %}">Cancelar</a>
+    </form>
+</div></div>
+{% endblock %}

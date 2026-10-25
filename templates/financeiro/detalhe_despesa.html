@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block title %}Despesa{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1">
+                <li class="breadcrumb-item"><a href="{% url 'dashboard_financeiro' %}">Financeiro</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'lista_despesas' %}">Despesas</a></li>
+                <li class="breadcrumb-item active">Detalhe</li>
+            </ol>
+        </nav>
+        <h1>Despesa</h1>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'editar_despesa' despesa.pk %}" class="btn btn-outline-primary">
+            <i class="bi bi-pencil me-1"></i> Editar
+        </a>
+        {% if despesa.status != 'cancelado' %}
+        <form method="post" action="{% url 'cancelar_despesa' despesa.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger">
+                <i class="bi bi-x-circle me-1"></i> Cancelar
+            </button>
+        </form>
+        {% endif %}
+        <a href="{% url 'lista_despesas' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Voltar
+        </a>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-receipt me-2"></i>Dados da despesa</span>
+                {% if despesa.status == 'pago' %}
+                <span class="badge bg-success">Pago</span>
+                {% elif despesa.status == 'previsto' %}
+                <span class="badge bg-warning text-dark">Previsto</span>
+                {% else %}
+                <span class="badge bg-secondary">Cancelado</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <div class="fs-3 fw-semibold mb-4">R$ {{ despesa.valor|floatformat:"2g" }}</div>
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Descrição</dt>
+                    <dd class="col-sm-8">{{ despesa.descricao }}</dd>
+                    <dt class="col-sm-4">Data</dt>
+                    <dd class="col-sm-8">{{ despesa.data|date:"d/m/Y" }}</dd>
+                    <dt class="col-sm-4">Categoria</dt>
+                    <dd class="col-sm-8">{{ despesa.get_categoria_display }}</dd>
+                    <dt class="col-sm-4">Projeto</dt>
+                    <dd class="col-sm-8">
+                        {% if despesa.projeto %}
+                        <a href="{% url 'detalhe_projeto' despesa.projeto.pk %}">{{ despesa.projeto.nome }}</a>
+                        {% else %}Sem projeto{% endif %}
+                    </dd>
+                    <dt class="col-sm-4">Fornecedor</dt>
+                    <dd class="col-sm-8">{{ despesa.fornecedor|default:"—" }}</dd>
+                    <dt class="col-sm-4">Forma de pagamento</dt>
+                    <dd class="col-sm-8">{{ despesa.get_forma_pagamento_display }}</dd>
+                    <dt class="col-sm-4">Observações</dt>
+                    <dd class="col-sm-8">{{ despesa.observacoes|linebreaksbr|default:"—" }}</dd>
+                    <dt class="col-sm-4">Criado por</dt>
+                    <dd class="col-sm-8">{{ despesa.criado_por.nome_completo }}</dd>
+                    <dt class="col-sm-4">Criado em</dt>
+                    <dd class="col-sm-8">{{ despesa.criado_em|date:"d/m/Y H:i" }}</dd>
+                    <dt class="col-sm-4">Atualizado em</dt>
+                    <dd class="col-sm-8">{{ despesa.atualizado_em|date:"d/m/Y H:i" }}</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

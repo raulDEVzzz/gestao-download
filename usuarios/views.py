@@ -1,0 +1,151 @@
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.utils import timezone
+from .models import Usuario
+from .forms import LoginForm, UsuarioCriacaoForm, UsuarioEdicaoForm, RedefinirSenhaForm
+from . import seguranca
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+from core import acesso
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        if request.user.deve_trocar_senha:
+            return redirect('alterar_senha')
+        return redirect('dashboard')
+
+    form = LoginForm(request, data=request.POST or None)
+    if request.method == 'POST':
+        username = (request.POST.get('username') or '').strip()
+        identificador = seguranca.identificador_usuario(username)
+        ip = seguranca.obter_ip(request)
+        bloqueio = seguranca.bloqueio_para_login(username, ip)
+        if bloqueio:
+            messages.error(request, seguranca.mensagem_bloqueio(bloqueio))
+            return render(request, 'usuarios/login.html', {'form': LoginForm(request)})
+
+        if form.is_valid():
+            user = form.get_user()
+            if user.ativo:
+                seguranca.registrar_sucesso(user)
+                login(request, user)
+                if user.deve_trocar_senha:
+                    messages.info(request, 'Altere sua senha provisória para continuar.')
+                    return redirect('alterar_senha')
+                messages.success(request, f'Bem-vindo(a), {user.nome_completo}!')
+                destino = request.GET.get('next', '')
+                if destino and url_has_allowed_host_and_scheme(destino, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+                    return redirect(destino)
+                return redirect('dashboard')
+            else:
+                seguranca.registrar_falhas(identificador, ip)
+                messages.error(request, seguranca.MENSAGEM_CREDENCIAIS)
+        else:
+            seguranca.registrar_falhas(identificador, ip)
+            messages.error(request, seguranca.MENSAGEM_CREDENCIAIS)
+
+    return render(request, 'usuarios/login.html', {'form': form})
+
+
+@login_required
+def alterar_senha(request):
+    form = PasswordChangeForm(request.user, request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        usuario = form.save()
+        usuario.deve_trocar_senha = False
+        usuario.senha_alterada_em = timezone.now()
+        usuario.save(update_fields=['deve_trocar_senha', 'senha_alterada_em'])
+        update_session_auth_hash(request, usuario)
+        messages.success(request, 'Senha alterada com sucesso.')
+        return redirect('dashboard')
+    return render(request, 'usuarios/alterar_senha.html', {'form': form})
+
+
+@login_required
+def redefinir_senha(request, pk):
+    if not request.user.is_admin():
+        raise PermissionDenied('Apenas administradores podem redefinir senhas.')
+    usuario = get_object_or_404(Usuario, pk=pk)
+    form = RedefinirSenhaForm(request.POST or None, usuario=usuario)
+    if request.method == 'POST' and form.is_valid():
+        usuario.set_password(form.cleaned_data['nova_senha'])
+        usuario.deve_trocar_senha = True
+        usuario.save(update_fields=['password', 'deve_trocar_senha'])
+        messages.success(request, f'Senha temporária definida para "{usuario.nome_completo}".')
+        return redirect('lista_usuarios')
+    return render(request, 'usuarios/redefinir_senha.html', {'form': form, 'usuario': usuario})
+
+
+def acesso_restrito(request):
+    motivos = acesso.motivos_bloqueio(request.user, seguranca.obter_ip(request), timezone.now())
+    inicio, fim = acesso.faixa_horaria()
+    return render(request, 'usuarios/acesso_restrito.html', {
+        'motivos': motivos,
+        'horario_inicio': inicio,
+        'horario_fim': fim,
+    }, status=403)
+
+
+@require_POST
+def logout_view(request):
+    logout(request)
+    messages.info(request, 'Você saiu do sistema.')
+    return redirect('login')
+
+
+@login_required
+def lista_usuarios(request):
+    if not request.user.is_admin():
+        messages.error(request, 'Acesso restrito a administradores.')
+        return redirect('dashboard')
+
+    usuarios = Usuario.objects.all().order_by('first_name', 'last_name')
+    paginator = Paginator(usuarios, 15)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    return render(request, 'usuarios/lista_usuarios.html', {'page_obj': page_obj})
+
+
+@login_required
+def criar_usuario(request):
+    if not request.user.is_admin():
+        messages.error(request, 'Acesso restrito a administradores.')
+        return redirect('dashboard')
+
+    form = UsuarioCriacaoForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            usuario = form.save()
+            messages.success(request, f'Usuário "{usuario.nome_completo}" criado com sucesso!')
+            return redirect('lista_usuarios')
+        except Exception as e:
+            form.add_error('username', 'Erro ao salvar usuário. Verifique se o nome de usuário já existe.')
+
+    return render(request, 'usuarios/form_usuario.html', {'form': form, 'titulo': 'Novo Usuário'})
+
+
+@login_required
+def editar_usuario(request, pk):
+    if not request.user.is_admin():
+        messages.error(request, 'Acesso restrito a administradores.')
+        return redirect('dashboard')
+
+    usuario = get_object_or_404(Usuario, pk=pk)
+    form = UsuarioEdicaoForm(request.POST or None, instance=usuario, user=request.user)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, f'Usuário "{usuario.nome_completo}" atualizado com sucesso!')
+        return redirect('lista_usuarios')
+
+    return render(request, 'usuarios/form_usuario.html', {'form': form, 'titulo': 'Editar Usuário', 'usuario': usuario})
+
+
+@login_required
+def perfil_proprio(request):
+    usuario = request.user
+    return render(request, 'usuarios/perfil.html', {'usuario': usuario})

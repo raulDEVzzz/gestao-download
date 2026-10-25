@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Solicitações de vínculo{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-person-check me-2"></i>Solicitações de vínculo</h1>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        {% for solicitacao in solicitacoes %}
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 py-3 {% if not forloop.first %}border-top{% endif %}">
+            <div>
+                <strong>{{ solicitacao.profissional.nome_completo }}</strong>
+                <span class="text-muted">solicita acompanhamento de</span>
+                <strong>{{ solicitacao.paciente.nome }}</strong>
+                <div class="small text-muted">Solicitado em {{ solicitacao.solicitado_em|date:'d/m/Y H:i' }}</div>
+            </div>
+            <div class="d-flex gap-2">
+                <form method="post" action="{% url 'decidir_solicitacao_vinculo' solicitacao.pk 'aprovar' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-lg me-1"></i>Aprovar</button>
+                </form>
+                <form method="post" action="{% url 'decidir_solicitacao_vinculo' solicitacao.pk 'recusar' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg me-1"></i>Recusar</button>
+                </form>
+            </div>
+        </div>
+        {% empty %}
+        <p class="text-muted mb-0">Não há solicitações pendentes.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% block title %}Despesas{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-receipt me-2"></i>Despesas</h1>
+    <a href="{% url 'criar_despesa' %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i> Nova Despesa
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label" for="data_inicio">Data inicial</label>
+                <input type="date" class="form-control" id="data_inicio" name="data_inicio" value="{{ data_inicio }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="data_fim">Data final</label>
+                <input type="date" class="form-control" id="data_fim" name="data_fim" value="{{ data_fim }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="projeto">Projeto</label>
+                <select class="form-select" id="projeto" name="projeto">
+                    <option value="">Todos</option>
+                    {% for projeto in projetos %}
+                    <option value="{{ projeto.pk }}" {% if projeto_id == projeto.pk %}selected{% endif %}>{{ projeto.nome }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="categoria">Categoria</label>
+                <select class="form-select" id="categoria" name="categoria">
+                    <option value="">Todas</option>
+                    {% for valor, rotulo in categorias %}
+                    <option value="{{ valor }}" {% if categoria == valor %}selected{% endif %}>{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="status">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">Todos</option>
+                    {% for valor, rotulo in status_choices %}
+                    <option value="{{ valor }}" {% if status == valor %}selected{% endif %}>{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary flex-grow-1">
+                    <i class="bi bi-search me-1"></i> Filtrar
+                </button>
+                <a href="{% url 'lista_despesas' %}" class="btn btn-outline-secondary" title="Limpar filtros">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">Data</th>
+                    <th>Descrição</th>
+                    <th>Categoria</th>
+                    <th>Projeto</th>
+                    <th class="text-end">Valor</th>
+                    <th>Status</th>
+                    <th class="text-end pe-3">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for despesa in page_obj %}
+                <tr>
+                    <td class="ps-3">{{ despesa.data|date:"d/m/Y" }}</td>
+                    <td>
+                        <a href="{% url 'detalhe_despesa' despesa.pk %}" class="text-decoration-none">{{ despesa.descricao }}</a>
+                        {% if despesa.fornecedor %}<small class="d-block text-muted">{{ despesa.fornecedor }}</small>{% endif %}
+                    </td>
+                    <td>{{ despesa.get_categoria_display }}</td>
+                    <td>
+                        {% if despesa.projeto %}
+                        <a href="{% url 'detalhe_projeto' despesa.projeto.pk %}" class="text-decoration-none">{{ despesa.projeto.nome }}</a>
+                        {% else %}
+                        <span class="text-muted">Sem projeto</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">R$ {{ despesa.valor|floatformat:"2g" }}</td>
+                    <td>
+                        {% if despesa.status == 'pago' %}
+                        <span class="badge bg-success">Pago</span>
+                        {% elif despesa.status == 'previsto' %}
+                        <span class="badge bg-warning text-dark">Previsto</span>
+                        {% else %}
+                        <span class="badge bg-secondary">Cancelado</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end pe-3">
+                        <a href="{% url 'detalhe_despesa' despesa.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
+                            <i class="bi bi-eye"></i>
+                        </a>
+                        <a href="{% url 'editar_despesa' despesa.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
+                            <i class="bi bi-pencil"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">Nenhuma despesa encontrada.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+    <div class="card-footer d-flex justify-content-center">
+        {% include 'partials/paginacao.html' %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

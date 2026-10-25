@@ -1,0 +1,205 @@
+{% extends 'base.html' %}
+{% block title %}Registro Clínico — {{ prontuario.paciente.nome }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1">
+                <li class="breadcrumb-item"><a href="{% url 'lista_pacientes' %}">Pacientes</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'detalhe_paciente' prontuario.paciente.pk %}">{{ prontuario.paciente.nome }}</a></li>
+                <li class="breadcrumb-item active">Registro {{ prontuario.data_consulta|date:"d/m/Y" }}</li>
+            </ol>
+        </nav>
+        <h1>Registro Clínico</h1>
+    </div>
+    <div class="d-flex gap-2">
+        {% if request.user == prontuario.profissional or request.user.is_admin %}
+        <a href="{% url 'editar_prontuario' prontuario.pk %}" class="btn btn-outline-primary">
+            <i class="bi bi-pencil me-1"></i> Editar
+        </a>
+        {% endif %}
+        <a href="{% url 'detalhe_paciente' prontuario.paciente.pk %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Voltar
+        </a>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>
+                    <span class="badge bg-primary me-2">{{ prontuario.get_tipo_consulta_display }}</span>
+                    {{ prontuario.data_consulta|date:"d/m/Y" }}
+                    {% if prontuario.hora_consulta %} às {{ prontuario.hora_consulta|time:"H:i" }}{% endif %}
+                </span>
+                <small class="text-muted">
+                    Registrado por: <strong>{{ prontuario.profissional.nome_completo }}</strong>
+                    ({{ prontuario.profissional.get_especialidade_display|capfirst }})
+                </small>
+            </div>
+            <div class="card-body">
+                <div class="d-flex gap-4 mb-4 p-3 bg-light rounded">
+                    <div>
+                        <small class="text-muted d-block">Paciente</small>
+                        <a href="{% url 'detalhe_paciente' prontuario.paciente.pk %}" class="fw-bold text-decoration-none">
+                            {{ prontuario.paciente.nome }}
+                        </a>
+                    </div>
+                    <div>
+                        <small class="text-muted d-block">Idade</small>
+                        <span>{{ prontuario.paciente.idade }} anos</span>
+                    </div>
+                    {% if prontuario.proxima_consulta %}
+                    <div>
+                        <small class="text-muted d-block">Próxima Consulta</small>
+                        <span class="fw-semibold text-success">{{ prontuario.proxima_consulta|date:"d/m/Y" }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% if prontuario.queixa_principal %}
+                <div class="mb-4">
+                    <h6 class="section-title">Queixa Principal / Motivo</h6>
+                    <p>{{ prontuario.queixa_principal|linebreaks }}</p>
+                </div>
+                {% endif %}
+
+                <div class="mb-4">
+                    <h6 class="section-title">Evolução / Registro Clínico</h6>
+                    <p>{{ prontuario.evolucao|linebreaks }}</p>
+                </div>
+
+                {% if prontuario.evolucao_fisica %}
+                <div class="mb-4">
+                    <h6 class="section-title">Evolução física</h6>
+                    {{ prontuario.evolucao_fisica|linebreaks }}
+                </div>
+                {% endif %}
+                {% if prontuario.evolucao_cognitiva %}
+                <div class="mb-4">
+                    <h6 class="section-title">Evolução cognitiva</h6>
+                    {{ prontuario.evolucao_cognitiva|linebreaks }}
+                </div>
+                {% endif %}
+                {% if prontuario.evolucao_comportamental %}
+                <div class="mb-4">
+                    <h6 class="section-title">Evolução comportamental</h6>
+                    {{ prontuario.evolucao_comportamental|linebreaks }}
+                </div>
+                {% endif %}
+                {% if prontuario.conduta %}
+                <div class="mb-4">
+                    <h6 class="section-title">Conduta / Plano Terapêutico</h6>
+                    <p>{{ prontuario.conduta|linebreaks }}</p>
+                </div>
+                {% endif %}
+
+                {% if prontuario.observacoes %}
+                <div class="mb-0">
+                    <h6 class="section-title">Observações</h6>
+                    <p class="mb-0">{{ prontuario.observacoes|linebreaks }}</p>
+                </div>
+                {% endif %}
+            </div>
+            <div class="card-footer text-muted small">
+                Criado em {{ prontuario.data_criacao|date:"d/m/Y H:i" }}
+                {% if prontuario.data_atualizacao != prontuario.data_criacao %}
+                &bull; Atualizado em {{ prontuario.data_atualizacao|date:"d/m/Y H:i" }}
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-paperclip me-1"></i> Anexos</div>
+            <div class="card-body">
+                {% if anexos %}
+                <ul class="list-group list-group-flush mb-3">
+                    {% for anexo in anexos %}
+                    <li class="list-group-item px-0">
+                        <div class="d-flex justify-content-between align-items-start gap-3">
+                            <div>
+                                <a href="{% url 'baixar_anexo' prontuario.pk anexo.pk %}">{{ anexo.nome_original }}</a>
+                                <small class="text-muted d-block">
+                                    {{ anexo.criado_em|date:"d/m/Y H:i" }} &bull;
+                                    {{ anexo.enviado_por.nome_completo }} &bull;
+                                    {{ anexo.tamanho|filesizeformat }}
+                                </small>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="{% url 'baixar_anexo' prontuario.pk anexo.pk %}" class="btn btn-sm btn-outline-secondary" title="Baixar">
+                                    <i class="bi bi-download"></i>
+                                </a>
+                                {% if anexo.enviado_por == request.user or request.user.is_admin %}
+                                <form method="post" action="{% url 'remover_anexo' prontuario.pk anexo.pk %}" class="d-flex align-items-center gap-2">
+                                    {% csrf_token %}
+                                    <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo (opcional)">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Remover">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted">Nenhum anexo ativo.</p>
+                {% endif %}
+                <form method="post" action="{% url 'upload_anexo' prontuario.pk %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-5">{{ form.arquivo }}</div>
+                        <div class="col-md-4">{{ form.motivo }}</div>
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-primary w-100">
+                                <i class="bi bi-upload me-1"></i> Anexar
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-clock-history me-1"></i> Histórico de versões</div>
+            <div class="card-body">
+                {% if historico %}
+                {% for item in historico %}
+                <div class="border-bottom pb-3 mb-3">
+                    <div class="d-flex justify-content-between">
+                        <strong>{{ item.versao.get_acao_display }}</strong>
+                        <small class="text-muted">
+                            {{ item.versao.criado_em|date:"d/m/Y H:i" }} &bull;
+                            {{ item.versao.alterado_por.nome_completo }}
+                        </small>
+                    </div>
+                    {% if item.versao.motivo %}<p class="small mb-2">{{ item.versao.motivo }}</p>{% endif %}
+                    {% if item.alteracoes %}
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr><th>Campo</th><th>Antes</th><th>Depois</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for alteracao in item.alteracoes %}
+                            <tr>
+                                <td>{{ alteracao.campo }}</td>
+                                <td>{{ alteracao.antes }}</td>
+                                <td>{{ alteracao.depois }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% else %}
+                <p class="text-muted mb-0">Nenhuma versão registrada.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

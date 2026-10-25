@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% block title %}Contribuições{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-cash-coin me-2"></i>Contribuições</h1>
+    <a href="{% url 'criar_contribuicao' %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i> Nova Contribuição
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label" for="data_inicio">Data inicial</label>
+                <input type="date" class="form-control" id="data_inicio" name="data_inicio" value="{{ data_inicio }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="data_fim">Data final</label>
+                <input type="date" class="form-control" id="data_fim" name="data_fim" value="{{ data_fim }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="projeto">Projeto</label>
+                <select class="form-select" id="projeto" name="projeto">
+                    <option value="">Todos</option>
+                    {% for projeto in projetos %}
+                    <option value="{{ projeto.pk }}" {% if projeto_id == projeto.pk %}selected{% endif %}>{{ projeto.nome }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="parceiro">Parceiro</label>
+                <select class="form-select" id="parceiro" name="parceiro">
+                    <option value="">Todos</option>
+                    {% for parceiro in parceiros %}
+                    <option value="{{ parceiro.pk }}" {% if parceiro_id == parceiro.pk %}selected{% endif %}>{{ parceiro.nome }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="status">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">Todos</option>
+                    {% for valor, rotulo in status_choices %}
+                    <option value="{{ valor }}" {% if status == valor %}selected{% endif %}>{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary flex-grow-1">
+                    <i class="bi bi-search me-1"></i> Filtrar
+                </button>
+                <a href="{% url 'lista_contribuicoes' %}" class="btn btn-outline-secondary" title="Limpar filtros">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">Data</th>
+                    <th>Origem</th>
+                    <th>Projeto</th>
+                    <th class="text-end">Valor</th>
+                    <th>Status</th>
+                    <th class="text-end pe-3">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for contribuicao in page_obj %}
+                <tr>
+                    <td class="ps-3">{{ contribuicao.data|date:"d/m/Y" }}</td>
+                    <td>
+                        {% if contribuicao.parceiro %}
+                        <a href="{% url 'detalhe_parceiro' contribuicao.parceiro.pk %}" class="text-decoration-none">{{ contribuicao.parceiro.nome }}</a>
+                        {% else %}
+                        {{ contribuicao.doador_nome }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if contribuicao.projeto %}
+                        <a href="{% url 'detalhe_projeto' contribuicao.projeto.pk %}" class="text-decoration-none">{{ contribuicao.projeto.nome }}</a>
+                        {% else %}
+                        <span class="text-muted">Sem projeto</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">R$ {{ contribuicao.valor|floatformat:"2g" }}</td>
+                    <td>
+                        {% if contribuicao.status == 'recebido' %}
+                        <span class="badge bg-success">Recebido</span>
+                        {% elif contribuicao.status == 'previsto' %}
+                        <span class="badge bg-warning text-dark">Previsto</span>
+                        {% else %}
+                        <span class="badge bg-secondary">Cancelado</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end pe-3">
+                        <a href="{% url 'detalhe_contribuicao' contribuicao.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
+                            <i class="bi bi-eye"></i>
+                        </a>
+                        <a href="{% url 'editar_contribuicao' contribuicao.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
+                            <i class="bi bi-pencil"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">Nenhuma contribuição encontrada.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+    <div class="card-footer d-flex justify-content-center">
+        {% include 'partials/paginacao.html' %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
