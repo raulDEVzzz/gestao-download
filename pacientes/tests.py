@@ -1,6 +1,6 @@
 from io import StringIO
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from usuarios.models import Usuario
 from .forms import PacienteForm
@@ -192,3 +192,30 @@ class BuscaTests(TestCase):
         resposta = self.client.get(reverse('lista_pacientes'), {'q': 'José da Silva'})
         self.assertNotIn(self.jose, list(resposta.context['page_obj']))
         self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': 'Maria Souza'}), self.maria.nome)
+
+
+class ViaCepTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_viacep', password='SenhaAdmin2026!', perfil='admin',
+            telefone='43999999999',
+        )
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    @override_settings(VIACEP_ATIVO=False)
+    def test_desativado_nao_expoe_url_do_viacep(self):
+        resposta = self.client.get(reverse('criar_paciente'))
+        self.assertEqual(resposta.status_code, 200)
+        self.assertFalse(resposta.context['viacep_ativo'])
+        self.assertNotContains(resposta, 'viacep.com.br')
+        self.assertNotContains(resposta, 'buscar-cep')
+
+    @override_settings(VIACEP_ATIVO=True)
+    def test_ativado_expoe_url_do_viacep(self):
+        resposta = self.client.get(reverse('criar_paciente'))
+        self.assertEqual(resposta.status_code, 200)
+        self.assertTrue(resposta.context['viacep_ativo'])
+        self.assertContains(resposta, 'https://viacep.com.br/ws/')

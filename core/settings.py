@@ -178,6 +178,7 @@ AUTH_USER_MODEL = 'usuarios.Usuario'
 TRUSTED_PROXIES = [item.strip() for item in os.getenv('TRUSTED_PROXIES', '').split(',') if item.strip()]
 
 ACESSO_RESTRITO_ATIVO = env_bool('ACESSO_RESTRITO_ATIVO', False)
+VIACEP_ATIVO = env_bool('VIACEP_ATIVO', False)
 ACESSO_HORARIO_INICIO = os.getenv('ACESSO_HORARIO_INICIO', '08:00').strip() or '08:00'
 ACESSO_HORARIO_FIM = os.getenv('ACESSO_HORARIO_FIM', '18:00').strip() or '18:00'
 ACESSO_REDES_PERMITIDAS = [

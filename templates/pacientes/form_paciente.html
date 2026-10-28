@@ -79,12 +79,17 @@
                 <div class="col-12"><h2 class="h6 mt-2 mb-0">Endereço</h2></div>
                 <div class="col-md-6">
                     <label class="form-label" for="{{ form.cep.id_for_label }}">{{ form.cep.label }}</label>
+                    {% if viacep_ativo %}
                     <div class="input-group">
                         {{ form.cep }}
-                        <button type="button" id="buscar-cep" class="btn btn-outline-primary">Buscar endereço</button>
+                        <button type="button" id="buscar-cep" class="btn btn-outline-primary" data-viacep-url="https://viacep.com.br/ws/">Buscar endereço</button>
                     </div>
                     {{ form.cep.errors }}
                     <div id="cep-status" class="form-text" role="status" aria-live="polite"></div>
+                    {% else %}
+                    {{ form.cep }}
+                    {{ form.cep.errors }}
+                    {% endif %}
                 </div>
                 {% if paciente.endereco %}
                 <div class="col-12">

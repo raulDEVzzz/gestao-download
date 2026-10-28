@@ -22,9 +22,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const cepButton = document.getElementById('buscar-cep');
     const cepStatus = document.getElementById('cep-status');
     const campos = ['rua', 'bairro', 'cidade', 'estado'].map(nome => document.getElementById(`id_${nome}`));
-    if (cepInput && cepButton && cepStatus && campos.every(Boolean)) {
+    if (cepInput && cepButton && cepStatus && cepButton.dataset.viacepUrl && campos.every(Boolean)) {
         let agendada;
         let atual;
+        const viacepUrl = cepButton.dataset.viacepUrl;
         const normalizar = () => cepInput.value.trim().replace(/-/g, '');
         async function buscarEndereco() {
             clearTimeout(agendada);
@@ -43,7 +44,7 @@ document.addEventListener('DOMContentLoaded', function () {
             cepStatus.textContent = 'Consultando CEP…';
             const timeout = setTimeout(() => controller.abort(), 10000);
             try {
-                const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, {
+                const response = await fetch(`${viacepUrl}${cep}/json/`, {
                     signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer',
                 });
                 if (!response.ok) throw new Error('Consulta indisponível');

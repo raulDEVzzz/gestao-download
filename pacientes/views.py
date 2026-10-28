@@ -2,6 +2,7 @@ import mimetypes
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -319,6 +320,7 @@ def criar_paciente(request):
     return render(request, 'pacientes/form_paciente.html', {
         'form': form,
         'titulo': 'Novo Paciente',
+        'viacep_ativo': settings.VIACEP_ATIVO,
     })
 
 
@@ -339,6 +341,7 @@ def editar_paciente(request, pk):
         'form': form,
         'titulo': 'Editar Paciente',
         'paciente': paciente,
+        'viacep_ativo': settings.VIACEP_ATIVO,
     })
 
 
