@@ -7,6 +7,8 @@ from django.utils.text import slugify
 from pacientes.permissoes import exigir_pode_gerar_relatorios
 from usuarios import seguranca
 from core import acesso
+from auditoria.models import LogAuditoria
+from auditoria.services import registrar as registrar_log
 from .forms_relatorios import FiltroRelatorio
 from .models import Prontuario
 from .relatorios import gerar_docx, gerar_pdf
@@ -46,6 +48,19 @@ def relatorios_prontuarios(request):
         conteudo = gerar_docx(filtros['paciente'], registros, request.user)
         mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         extensao = 'docx'
+
+    registrar_log(
+        request,
+        LogAuditoria.ACAO_RELATORIO_GERADO,
+        usuario=request.user,
+        paciente=filtros['paciente'],
+        detalhes={
+            'formato': filtros['formato'],
+            'inicio': filtros['inicio'].isoformat() if filtros['inicio'] else None,
+            'fim': filtros['fim'].isoformat() if filtros['fim'] else None,
+            'profissionais': [profissional.pk for profissional in filtros['profissional']],
+        },
+    )
 
     nome = (slugify(filtros['paciente'].nome) or 'paciente')[:50]
     data = timezone.localdate().strftime('%Y%m%d')

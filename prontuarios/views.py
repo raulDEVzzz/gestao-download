@@ -13,6 +13,8 @@ from .auditoria import registrar_versao, retrato
 from .forms import AnexoProntuarioForm, ProntuarioForm
 from pacientes.permissoes import exigir_acesso_clinico, pacientes_visiveis
 from pacientes.busca import pks_com_texto_normalizado
+from auditoria.models import LogAuditoria
+from auditoria.services import registrar as registrar_log
 from django.core.exceptions import PermissionDenied
 
 
@@ -81,6 +83,13 @@ def criar_prontuario(request, paciente_pk):
 @login_required
 def detalhe_prontuario(request, pk):
     prontuario = get_object_or_404(prontuarios_visiveis(request.user).select_related('paciente', 'profissional'), pk=pk)
+    registrar_log(
+        request,
+        LogAuditoria.ACAO_PRONTUARIO_VISUALIZADO,
+        usuario=request.user,
+        paciente=prontuario.paciente,
+        detalhes={'prontuario_id': prontuario.pk},
+    )
     versoes = prontuario.versoes.select_related('alterado_por')
     return render(request, 'prontuarios/detalhe_prontuario.html', {
         'prontuario': prontuario,
@@ -134,6 +143,13 @@ def baixar_anexo(request, pk, anexo_pk):
     anexo = get_object_or_404(AnexoProntuario, prontuario=prontuario, pk=anexo_pk, ativo=True)
     if not anexo.arquivo.storage.exists(anexo.arquivo.name):
         raise Http404('Arquivo indisponível.')
+    registrar_log(
+        request,
+        LogAuditoria.ACAO_ANEXO_BAIXADO,
+        usuario=request.user,
+        paciente=prontuario.paciente,
+        detalhes={'prontuario_id': prontuario.pk, 'anexo_id': anexo.pk},
+    )
     resposta = FileResponse(
         anexo.arquivo.open('rb'),
         as_attachment=True,

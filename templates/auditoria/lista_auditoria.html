@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% block title %}Auditoria{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-shield-check me-2"></i>Auditoria de Acessos</h1>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label for="filtro-usuario" class="form-label">Usuário</label>
+                    <select id="filtro-usuario" name="usuario" class="form-select">
+                        <option value="">Todos</option>
+                        {% for u in usuarios %}
+                        <option value="{{ u.pk }}" {% if filtros.usuario == u.pk|stringformat:'s' %}selected{% endif %}>{{ u.nome_completo }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="filtro-acao" class="form-label">Ação</label>
+                    <select id="filtro-acao" name="acao" class="form-select">
+                        <option value="">Todas</option>
+                        {% for valor, rotulo in acoes %}
+                        <option value="{{ valor }}" {% if filtros.acao == valor %}selected{% endif %}>{{ rotulo }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="filtro-paciente" class="form-label">Paciente</label>
+                    <select id="filtro-paciente" name="paciente" class="form-select">
+                        <option value="">Todos</option>
+                        {% for p in pacientes %}
+                        <option value="{{ p.pk }}" {% if filtros.paciente == p.pk|stringformat:'s' %}selected{% endif %}>{{ p.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="filtro-inicio" class="form-label">Período</label>
+                    <div class="d-flex gap-2">
+                        <input id="filtro-inicio" type="date" name="inicio" value="{{ filtros.inicio }}" class="form-control">
+                        <input type="date" name="fim" value="{{ filtros.fim }}" class="form-control" aria-label="Data final">
+                    </div>
+                </div>
+            </div>
+            <div class="d-flex gap-2 mt-3">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-funnel me-1"></i> Filtrar</button>
+                <a href="{% url 'lista_auditoria' %}" class="btn btn-outline-secondary">Limpar</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">Data e hora</th>
+                    <th>Usuário</th>
+                    <th>Ação</th>
+                    <th>Paciente</th>
+                    <th>IP</th>
+                    <th class="pe-3">Detalhes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in page_obj %}
+                <tr>
+                    <td class="ps-3">{{ log.criado_em|date:"d/m/Y H:i" }}</td>
+                    <td>{% if log.usuario %}{{ log.usuario.nome_completo }}{% else %}—{% endif %}</td>
+                    <td><span class="badge bg-secondary">{{ log.get_acao_display }}</span></td>
+                    <td>{% if log.paciente %}{{ log.paciente.nome }}{% else %}—{% endif %}</td>
+                    <td><code>{{ log.ip|default:"—" }}</code></td>
+                    <td class="pe-3"><small class="text-muted">{{ log.detalhes }}</small></td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center py-5 text-muted">Nenhum registro de auditoria encontrado.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+    <div class="card-footer d-flex justify-content-center">
+        <nav>
+            <ul class="pagination mb-0">
+                {% if page_obj.has_previous %}
+                <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filtros.usuario %}&amp;usuario={{ filtros.usuario|urlencode }}{% endif %}{% if filtros.acao %}&amp;acao={{ filtros.acao|urlencode }}{% endif %}{% if filtros.paciente %}&amp;paciente={{ filtros.paciente|urlencode }}{% endif %}{% if filtros.inicio %}&amp;inicio={{ filtros.inicio|urlencode }}{% endif %}{% if filtros.fim %}&amp;fim={{ filtros.fim|urlencode }}{% endif %}">Anterior</a></li>
+                {% endif %}
+                <li class="page-item active"><span class="page-link">{{ page_obj.number }}/{{ page_obj.paginator.num_pages }}</span></li>
+                {% if page_obj.has_next %}
+                <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filtros.usuario %}&amp;usuario={{ filtros.usuario|urlencode }}{% endif %}{% if filtros.acao %}&amp;acao={{ filtros.acao|urlencode }}{% endif %}{% if filtros.paciente %}&amp;paciente={{ filtros.paciente|urlencode }}{% endif %}{% if filtros.inicio %}&amp;inicio={{ filtros.inicio|urlencode }}{% endif %}{% if filtros.fim %}&amp;fim={{ filtros.fim|urlencode }}{% endif %}">Próxima</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

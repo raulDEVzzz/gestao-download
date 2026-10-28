@@ -8,4 +8,5 @@ urlpatterns = [
     path('prontuarios/', include('prontuarios.urls')),
     path('parceiros/', include('parceiros.urls')),
     path('financeiro/', include('financeiro.urls')),
+    path('auditoria/', include('auditoria.urls')),
 ]

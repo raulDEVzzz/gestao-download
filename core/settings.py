@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     'prontuarios',
     'parceiros',
     'financeiro',
+    'auditoria',
 ]
 
 MIDDLEWARE = [
@@ -167,6 +168,10 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 LOGIN_URL = '/usuarios/login/'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/usuarios/login/'
+
+SESSION_COOKIE_AGE = int(os.getenv('SESSION_TIMEOUT_SEGUNDOS', '1800'))
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
 AUTH_USER_MODEL = 'usuarios.Usuario'
 

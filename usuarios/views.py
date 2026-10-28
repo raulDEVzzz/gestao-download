@@ -12,6 +12,18 @@ from . import seguranca
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from core import acesso
+from auditoria.models import LogAuditoria
+from auditoria.services import registrar as registrar_log
+
+
+def _registrar_falha_login(request, username):
+    usuario = Usuario.objects.filter(username__iexact=username).first() if username else None
+    registrar_log(
+        request,
+        LogAuditoria.ACAO_LOGIN_FALHA,
+        usuario=usuario,
+        detalhes={'username': seguranca.identificador_usuario(username)},
+    )
 
 
 def login_view(request):
@@ -35,6 +47,7 @@ def login_view(request):
             if user.ativo:
                 seguranca.registrar_sucesso(user)
                 login(request, user)
+                registrar_log(request, LogAuditoria.ACAO_LOGIN_SUCESSO, usuario=user)
                 if user.deve_trocar_senha:
                     messages.info(request, 'Altere sua senha provisória para continuar.')
                     return redirect('alterar_senha')
@@ -45,9 +58,11 @@ def login_view(request):
                 return redirect('dashboard')
             else:
                 seguranca.registrar_falhas(identificador, ip)
+                _registrar_falha_login(request, username)
                 messages.error(request, seguranca.MENSAGEM_CREDENCIAIS)
         else:
             seguranca.registrar_falhas(identificador, ip)
+            _registrar_falha_login(request, username)
             messages.error(request, seguranca.MENSAGEM_CREDENCIAIS)
 
     return render(request, 'usuarios/login.html', {'form': form})
@@ -94,6 +109,8 @@ def acesso_restrito(request):
 
 @require_POST
 def logout_view(request):
+    if request.user.is_authenticated:
+        registrar_log(request, LogAuditoria.ACAO_LOGOUT, usuario=request.user)
     logout(request)
     messages.info(request, 'Você saiu do sistema.')
     return redirect('login')

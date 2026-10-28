@@ -50,6 +50,7 @@ class FuncoesAcessoTests(SimpleTestCase):
     ACESSO_HORARIO_FIM='18:00',
     ACESSO_REDES_PERMITIDAS=['10.0.0.0/8'],
     TRUSTED_PROXIES=[],
+    SESSION_COOKIE_AGE=60 * 60 * 24 * 365,
 )
 class RestricaoAcessoMiddlewareTests(TestCase):
     @classmethod

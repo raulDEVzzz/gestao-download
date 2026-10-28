@@ -1,0 +1,69 @@
+from django.conf import settings
+from django.db import models
+
+from pacientes.models import Paciente
+
+
+class LogAuditoria(models.Model):
+    ACAO_PRONTUARIO_VISUALIZADO = 'prontuario_visualizado'
+    ACAO_RELATORIO_GERADO = 'relatorio_gerado'
+    ACAO_ANEXO_BAIXADO = 'anexo_baixado'
+    ACAO_VINCULO_SOLICITADO = 'vinculo_solicitado'
+    ACAO_VINCULO_APROVADO = 'vinculo_aprovado'
+    ACAO_VINCULO_RECUSADO = 'vinculo_recusado'
+    ACAO_LOGIN_SUCESSO = 'login_sucesso'
+    ACAO_LOGIN_FALHA = 'login_falha'
+    ACAO_LOGOUT = 'logout'
+    ACAO_CHOICES = [
+        (ACAO_PRONTUARIO_VISUALIZADO, 'Prontuário visualizado'),
+        (ACAO_RELATORIO_GERADO, 'Relatório gerado'),
+        (ACAO_ANEXO_BAIXADO, 'Anexo baixado'),
+        (ACAO_VINCULO_SOLICITADO, 'Vínculo solicitado'),
+        (ACAO_VINCULO_APROVADO, 'Vínculo aprovado'),
+        (ACAO_VINCULO_RECUSADO, 'Vínculo recusado'),
+        (ACAO_LOGIN_SUCESSO, 'Login com sucesso'),
+        (ACAO_LOGIN_FALHA, 'Falha de login'),
+        (ACAO_LOGOUT, 'Logout'),
+    ]
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='logs_auditoria',
+        verbose_name='Usuário',
+    )
+    acao = models.CharField(max_length=30, choices=ACAO_CHOICES, verbose_name='Ação')
+    paciente = models.ForeignKey(
+        Paciente,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='logs_auditoria',
+        verbose_name='Paciente',
+    )
+    detalhes = models.JSONField(default=dict, blank=True, verbose_name='Detalhes')
+    ip = models.CharField(max_length=45, blank=True, verbose_name='IP')
+    criado_em = models.DateTimeField(auto_now_add=True, verbose_name='Criado em')
+
+    class Meta:
+        verbose_name = 'Log de auditoria'
+        verbose_name_plural = 'Logs de auditoria'
+        ordering = ['-criado_em', '-pk']
+        indexes = [
+            models.Index(fields=['criado_em'], name='auditoria_criado_idx'),
+            models.Index(fields=['usuario'], name='auditoria_usuario_idx'),
+            models.Index(fields=['acao'], name='auditoria_acao_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.get_acao_display()} — {self.criado_em:%d/%m/%Y %H:%M}'
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError('Logs de auditoria são imutáveis.')
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError('Logs de auditoria não podem ser excluídos.')
