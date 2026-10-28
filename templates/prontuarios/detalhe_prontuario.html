@@ -168,7 +168,7 @@
             <div class="card-body">
                 {% if historico %}
                 {% for item in historico %}
-                <div class="border-bottom pb-3 mb-3">
+                <div class="border-bottom pb-3 mb-3" id="versao-{{ item.versao.pk }}">
                     <div class="d-flex justify-content-between">
                         <strong>{{ item.versao.get_acao_display }}</strong>
                         <small class="text-muted">

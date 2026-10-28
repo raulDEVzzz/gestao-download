@@ -43,6 +43,16 @@ def _alteracoes(versao):
     ]
 
 
+def _campos_alterados(versao):
+    anteriores = versao.dados_anteriores or {}
+    novos = versao.dados_novos or {}
+    return [
+        campo
+        for campo in dict.fromkeys(list(anteriores) + list(novos))
+        if campo != 'Anexos' and anteriores.get(campo) != novos.get(campo)
+    ]
+
+
 def prontuarios_visiveis(user):
     exigir_acesso_clinico(user)
     return Prontuario.objects.filter(paciente__in=pacientes_visiveis(user))
@@ -64,11 +74,18 @@ def criar_prontuario(request, paciente_pk):
         prontuario.profissional = request.user
         with transaction.atomic():
             prontuario.save()
-            registrar_versao(
+            versao = registrar_versao(
                 prontuario=prontuario,
                 usuario=request.user,
                 acao='criacao',
                 motivo='Criação do registro clínico.',
+            )
+            registrar_log(
+                request,
+                LogAuditoria.ACAO_PRONTUARIO_CRIADO,
+                usuario=request.user,
+                paciente=paciente,
+                detalhes={'prontuario_id': prontuario.pk, 'versao_id': versao.pk},
             )
         messages.success(request, 'Registro clínico salvo com sucesso!')
         return redirect('detalhe_paciente', pk=paciente.pk)
@@ -126,12 +143,24 @@ def upload_anexo(request, pk):
         anexo.tamanho = arquivo.size
         anexo.hash_sha256 = hash_sha256.hexdigest()
         anexo.save()
-        registrar_versao(
+        versao = registrar_versao(
             prontuario=prontuario,
             usuario=request.user,
             acao=VersaoProntuario.ACAO_ANEXO_ADICIONADO,
             motivo=form.cleaned_data['motivo'].strip(),
             dados_anteriores=dados_anteriores,
+        )
+        registrar_log(
+            request,
+            LogAuditoria.ACAO_ANEXO_ADICIONADO,
+            usuario=request.user,
+            paciente=prontuario.paciente,
+            detalhes={
+                'prontuario_id': prontuario.pk,
+                'versao_id': versao.pk,
+                'anexo_id': anexo.pk,
+                'nome_original': anexo.nome_original,
+            },
         )
     messages.success(request, 'Anexo enviado com sucesso!')
     return redirect('detalhe_prontuario', pk=prontuario.pk)
@@ -175,12 +204,24 @@ def remover_anexo(request, pk, anexo_pk):
         anexo.removido_em = timezone.now()
         anexo.removido_por = request.user
         anexo.save(update_fields=['ativo', 'removido_em', 'removido_por'])
-        registrar_versao(
+        versao = registrar_versao(
             prontuario=prontuario,
             usuario=request.user,
             acao=VersaoProntuario.ACAO_ANEXO_REMOVIDO,
             motivo=request.POST.get('motivo', '').strip(),
             dados_anteriores=dados_anteriores,
+        )
+        registrar_log(
+            request,
+            LogAuditoria.ACAO_ANEXO_REMOVIDO,
+            usuario=request.user,
+            paciente=prontuario.paciente,
+            detalhes={
+                'prontuario_id': prontuario.pk,
+                'versao_id': versao.pk,
+                'anexo_id': anexo.pk,
+                'nome_original': anexo.nome_original,
+            },
         )
     messages.success(request, 'Anexo removido com sucesso!')
     return redirect('detalhe_prontuario', pk=prontuario.pk)
@@ -200,12 +241,23 @@ def editar_prontuario(request, pk):
         if form.campos_alterados:
             with transaction.atomic():
                 prontuario = form.save()
-                registrar_versao(
+                versao = registrar_versao(
                     prontuario=prontuario,
                     usuario=request.user,
                     acao='edicao',
                     motivo=form.cleaned_data['motivo_alteracao'].strip(),
                     dados_anteriores=dados_anteriores,
+                )
+                registrar_log(
+                    request,
+                    LogAuditoria.ACAO_PRONTUARIO_EDITADO,
+                    usuario=request.user,
+                    paciente=prontuario.paciente,
+                    detalhes={
+                        'prontuario_id': prontuario.pk,
+                        'versao_id': versao.pk,
+                        'campos_alterados': _campos_alterados(versao),
+                    },
                 )
             messages.success(request, 'Registro clínico atualizado e auditado com sucesso!')
         else:

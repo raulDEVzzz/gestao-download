@@ -7,11 +7,13 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib import admin as django_admin
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from pacientes.models import Paciente, SolicitacaoVinculo
+from prontuarios.models import AnexoProntuario, Prontuario, VersaoProntuario
 from usuarios.models import Usuario
 
 from .models import LogAuditoria
@@ -158,6 +160,185 @@ class AnexoAuditoriaTests(AuditoriaBaseTests):
         self.assertEqual(log.detalhes['anexo_id'], self.anexo.pk)
 
 
+class EscritaProntuarioAuditoriaTests(AuditoriaBaseTests):
+    def setUp(self):
+        self.prontuario = Prontuario.objects.create(
+            paciente=self.paciente,
+            profissional=self.profissional,
+            data_consulta='2026-01-01',
+            evolucao='EVOLUCAO_ORIGINAL',
+            queixa_principal='QUEIXA_CLINICA_SECRETA',
+            conduta='CONDUTA_CLINICA_SECRETA',
+        )
+
+    def dados(self, evolucao='EVOLUCAO_ORIGINAL', motivo=''):
+        return {
+            'tipo_consulta': 'retorno',
+            'data_consulta': '2026-01-01',
+            'evolucao': evolucao,
+            'queixa_principal': 'QUEIXA_CLINICA_SECRETA',
+            'conduta': 'CONDUTA_CLINICA_SECRETA',
+            'motivo_alteracao': motivo,
+        }
+
+    def test_criacao_registra_exatamente_um_log_com_metadados(self):
+        self.client.force_login(self.profissional)
+        resposta = self.post(
+            reverse('criar_prontuario', args=[self.paciente.pk]),
+            self.dados('EVOLUCAO_CLINICA_SECRETA'),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_paciente', args=[self.paciente.pk]))
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = self.registro()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PRONTUARIO_CRIADO)
+        self.assertEqual(log.usuario, self.profissional)
+        self.assertEqual(log.paciente, self.paciente)
+        self.assertEqual(log.ip, IP)
+        self.assertEqual(
+            set(log.detalhes),
+            {'prontuario_id', 'versao_id'},
+        )
+        versao = VersaoProntuario.objects.get(prontuario_id=log.detalhes['prontuario_id'])
+        self.assertEqual(log.detalhes['versao_id'], versao.pk)
+        detalhes = json.dumps(log.detalhes)
+        self.assertNotIn('EVOLUCAO_CLINICA_SECRETA', detalhes)
+        self.assertNotIn('QUEIXA_CLINICA_SECRETA', detalhes)
+        self.assertNotIn('CONDUTA_CLINICA_SECRETA', detalhes)
+
+    def test_edicao_com_mudanca_registra_campos_sem_valores_nem_motivo(self):
+        self.client.force_login(self.profissional)
+        resposta = self.post(
+            reverse('editar_prontuario', args=[self.prontuario.pk]),
+            self.dados('EVOLUCAO_CLINICA_NOVA', 'MOTIVO_COM_DADO_CLINICO'),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_prontuario', args=[self.prontuario.pk]), fetch_redirect_response=False)
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = self.registro()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PRONTUARIO_EDITADO)
+        self.assertEqual(log.usuario, self.profissional)
+        self.assertEqual(log.paciente, self.paciente)
+        self.assertEqual(log.ip, IP)
+        self.assertEqual(
+            set(log.detalhes),
+            {'prontuario_id', 'versao_id', 'campos_alterados'},
+        )
+        self.assertEqual(log.detalhes['campos_alterados'], ['Evolução geral'])
+        versao = VersaoProntuario.objects.get(prontuario_id=log.detalhes['prontuario_id'])
+        self.assertEqual(log.detalhes['versao_id'], versao.pk)
+        detalhes = json.dumps(log.detalhes)
+        self.assertNotIn('EVOLUCAO_CLINICA_NOVA', detalhes)
+        self.assertNotIn('EVOLUCAO_ORIGINAL', detalhes)
+        self.assertNotIn('MOTIVO_COM_DADO_CLINICO', detalhes)
+
+    def test_edicao_sem_mudanca_nao_registra_log(self):
+        self.client.force_login(self.profissional)
+        resposta = self.post(
+            reverse('editar_prontuario', args=[self.prontuario.pk]),
+            self.dados(),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_prontuario', args=[self.prontuario.pk]), fetch_redirect_response=False)
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_ao_gravar_log_nao_quebra_a_criacao(self):
+        self.client.force_login(self.profissional)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='WARNING'):
+                resposta = self.post(
+                    reverse('criar_prontuario', args=[self.paciente.pk]),
+                    self.dados('EVOLUCAO_CLINICA_SECRETA'),
+                )
+        self.assertRedirects(resposta, reverse('detalhe_paciente', args=[self.paciente.pk]))
+        self.assertTrue(Prontuario.objects.filter(evolucao='EVOLUCAO_CLINICA_SECRETA').exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_ao_gravar_log_nao_quebra_a_edicao(self):
+        self.client.force_login(self.profissional)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='WARNING'):
+                resposta = self.post(
+                    reverse('editar_prontuario', args=[self.prontuario.pk]),
+                    self.dados('EVOLUCAO_CLINICA_NOVA', 'MOTIVO'),
+                )
+        self.assertRedirects(resposta, reverse('detalhe_prontuario', args=[self.prontuario.pk]), fetch_redirect_response=False)
+        self.prontuario.refresh_from_db()
+        self.assertEqual(self.prontuario.evolucao, 'EVOLUCAO_CLINICA_NOVA')
+        self.assertFalse(LogAuditoria.objects.exists())
+
+
+class EscritaAnexosAuditoriaTests(AuditoriaBaseTests):
+    def setUp(self):
+        self.media = tempfile.mkdtemp()
+        self.override = override_settings(PRIVATE_MEDIA_ROOT=self.media)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.addCleanup(shutil.rmtree, self.media, True)
+        self.prontuario = Prontuario.objects.create(
+            paciente=self.paciente,
+            profissional=self.profissional,
+            data_consulta='2026-01-01',
+            evolucao='EVOLUCAO_ORIGINAL',
+        )
+
+    def test_upload_registra_exatamente_um_log_com_metadados(self):
+        self.client.force_login(self.profissional)
+        resposta = self.post(reverse('upload_anexo', args=[self.prontuario.pk]), {
+            'arquivo': SimpleUploadedFile('laudo.pdf', b'%PDF-1.4\n%%EOF\n', content_type='application/pdf'),
+            'motivo': 'MOTIVO_COM_DADO_CLINICO',
+        })
+        self.assertRedirects(resposta, reverse('detalhe_prontuario', args=[self.prontuario.pk]), fetch_redirect_response=False)
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = self.registro()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_ANEXO_ADICIONADO)
+        self.assertEqual(log.usuario, self.profissional)
+        self.assertEqual(log.paciente, self.paciente)
+        self.assertEqual(log.ip, IP)
+        anexo = AnexoProntuario.objects.get()
+        self.assertEqual(
+            log.detalhes,
+            {
+                'prontuario_id': self.prontuario.pk,
+                'versao_id': VersaoProntuario.objects.get().pk,
+                'anexo_id': anexo.pk,
+                'nome_original': 'laudo.pdf',
+            },
+        )
+        self.assertNotIn('MOTIVO_COM_DADO_CLINICO', json.dumps(log.detalhes))
+
+    def test_remocao_registra_exatamente_um_log_com_metadados(self):
+        storage = AnexoProntuario._meta.get_field('arquivo').storage
+        nome = storage.save('anexos/remover.pdf', ContentFile(b'%PDF-1.4\n%%EOF\n'))
+        anexo = AnexoProntuario.objects.create(
+            prontuario=self.prontuario,
+            arquivo=nome,
+            nome_original='remover.pdf',
+            content_type='application/pdf',
+            tamanho=14,
+            enviado_por=self.profissional,
+        )
+        self.client.force_login(self.profissional)
+        resposta = self.post(
+            reverse('remover_anexo', args=[self.prontuario.pk, anexo.pk]),
+            {'motivo': 'MOTIVO_COM_DADO_CLINICO'},
+        )
+        self.assertRedirects(resposta, reverse('detalhe_prontuario', args=[self.prontuario.pk]), fetch_redirect_response=False)
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = self.registro()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_ANEXO_REMOVIDO)
+        self.assertEqual(log.usuario, self.profissional)
+        self.assertEqual(log.paciente, self.paciente)
+        self.assertEqual(log.ip, IP)
+        self.assertEqual(
+            log.detalhes,
+            {
+                'prontuario_id': self.prontuario.pk,
+                'versao_id': VersaoProntuario.objects.get(acao='anexo_removido').pk,
+                'anexo_id': anexo.pk,
+                'nome_original': 'remover.pdf',
+            },
+        )
+        self.assertNotIn('MOTIVO_COM_DADO_CLINICO', json.dumps(log.detalhes))
+
+
 class VinculoAuditoriaTests(AuditoriaBaseTests):
     def test_solicitacao_de_vinculo_registra(self):
         paciente = Paciente.objects.create(
@@ -285,6 +466,56 @@ class TelaAuditoriaTests(AuditoriaBaseTests):
                 self.client.force_login(usuario)
                 resposta = self.get(reverse('lista_auditoria'))
                 self.assertEqual(resposta.status_code, 200)
+
+    def test_filtra_novas_acoes_de_escrita_do_prontuario(self):
+        acoes = [
+            LogAuditoria.ACAO_PRONTUARIO_CRIADO,
+            LogAuditoria.ACAO_PRONTUARIO_EDITADO,
+            LogAuditoria.ACAO_ANEXO_ADICIONADO,
+            LogAuditoria.ACAO_ANEXO_REMOVIDO,
+        ]
+        for acao in acoes:
+            LogAuditoria.objects.create(
+                usuario=self.admin, paciente=self.paciente, acao=acao, ip=IP,
+            )
+        self.client.force_login(self.admin)
+        rotulos = dict(LogAuditoria.ACAO_CHOICES)
+        for acao in acoes:
+            resposta = self.get(reverse('lista_auditoria'), {'acao': acao})
+            self.assertEqual([log.acao for log in resposta.context['page_obj']], [acao])
+            self.assertContains(resposta, rotulos[acao])
+
+    def test_linha_com_prontuario_aponta_para_o_detalhe(self):
+        prontuario = Prontuario.objects.create(
+            paciente=self.paciente,
+            profissional=self.profissional,
+            data_consulta='2026-01-01',
+            evolucao='EVOLUCAO',
+        )
+        versao = VersaoProntuario.objects.create(
+            prontuario=prontuario,
+            acao='criacao',
+            alterado_por=self.profissional,
+        )
+        LogAuditoria.objects.create(
+            usuario=self.admin,
+            paciente=self.paciente,
+            acao=LogAuditoria.ACAO_PRONTUARIO_CRIADO,
+            detalhes={'prontuario_id': prontuario.pk, 'versao_id': versao.pk},
+            ip=IP,
+        )
+        LogAuditoria.objects.create(
+            usuario=self.admin,
+            acao=LogAuditoria.ACAO_LOGIN_SUCESSO,
+            ip=IP,
+        )
+        self.client.force_login(self.admin)
+        resposta = self.get(reverse('lista_auditoria'))
+        self.assertContains(
+            resposta,
+            f"{reverse('detalhe_prontuario', args=[prontuario.pk])}#versao-{versao.pk}",
+            count=1,
+        )
 
     def test_lista_mais_recente_primeiro(self):
         antigo = LogAuditoria.objects.create(

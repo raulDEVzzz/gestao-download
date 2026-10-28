@@ -6,8 +6,12 @@ from pacientes.models import Paciente
 
 class LogAuditoria(models.Model):
     ACAO_PRONTUARIO_VISUALIZADO = 'prontuario_visualizado'
+    ACAO_PRONTUARIO_CRIADO = 'prontuario_criado'
+    ACAO_PRONTUARIO_EDITADO = 'prontuario_editado'
     ACAO_RELATORIO_GERADO = 'relatorio_gerado'
     ACAO_ANEXO_BAIXADO = 'anexo_baixado'
+    ACAO_ANEXO_ADICIONADO = 'anexo_adicionado'
+    ACAO_ANEXO_REMOVIDO = 'anexo_removido'
     ACAO_VINCULO_SOLICITADO = 'vinculo_solicitado'
     ACAO_VINCULO_APROVADO = 'vinculo_aprovado'
     ACAO_VINCULO_RECUSADO = 'vinculo_recusado'
@@ -16,8 +20,12 @@ class LogAuditoria(models.Model):
     ACAO_LOGOUT = 'logout'
     ACAO_CHOICES = [
         (ACAO_PRONTUARIO_VISUALIZADO, 'Prontuário visualizado'),
+        (ACAO_PRONTUARIO_CRIADO, 'Prontuário criado'),
+        (ACAO_PRONTUARIO_EDITADO, 'Prontuário editado'),
         (ACAO_RELATORIO_GERADO, 'Relatório gerado'),
         (ACAO_ANEXO_BAIXADO, 'Anexo baixado'),
+        (ACAO_ANEXO_ADICIONADO, 'Anexo adicionado'),
+        (ACAO_ANEXO_REMOVIDO, 'Anexo removido'),
         (ACAO_VINCULO_SOLICITADO, 'Vínculo solicitado'),
         (ACAO_VINCULO_APROVADO, 'Vínculo aprovado'),
         (ACAO_VINCULO_RECUSADO, 'Vínculo recusado'),
