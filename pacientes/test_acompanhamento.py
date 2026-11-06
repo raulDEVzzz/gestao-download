@@ -101,18 +101,23 @@ class AcompanhamentoTests(TestCase):
         self.assertEqual(self.client.post(url).status_code, 302)
         self.assertFalse(self.paciente.profissionais.filter(pk=self.profissional.pk).exists())
 
-    def test_recepcao_nao_cadastra_nem_edita_paciente(self):
+    def test_recepcao_cadastra_mas_nao_edita_paciente(self):
         self.client.force_login(self.recepcao)
         dados = {
-            'nome': 'Paciente indevido',
+            'nome': 'Paciente da recepção',
             'data_nascimento': '2012-01-01',
             'sexo': 'F',
             'nome_responsavel': 'Responsável',
+            'parentesco_responsavel': 'Mãe',
             'telefone_responsavel': '43999999999',
+            'telefone': '43999999999',
         }
-        self.assertEqual(self.client.get(reverse('criar_paciente')).status_code, 302)
-        self.assertEqual(self.client.post(reverse('criar_paciente'), dados).status_code, 302)
-        self.assertFalse(Paciente.objects.filter(nome='Paciente indevido').exists())
+        resposta = self.client.get(reverse('criar_paciente'))
+        self.assertEqual(resposta.status_code, 200)
+        self.assertNotContains(resposta, 'Informações de Saúde')
+        resposta = self.client.post(reverse('criar_paciente'), dados)
+        paciente = Paciente.objects.get(nome='Paciente da recepção')
+        self.assertRedirects(resposta, reverse('detalhe_paciente', args=[paciente.pk]))
 
         self.assertEqual(self.client.get(reverse('editar_paciente', args=[self.paciente.pk])).status_code, 302)
         dados['nome'] = 'Paciente alterado indevidamente'
@@ -149,21 +154,61 @@ class AcompanhamentoTests(TestCase):
         self.assertNotContains(resposta, 'Profissionais autorizados')
         self.assertNotContains(resposta, 'id_profissionais')
 
-    def test_profissional_e_recepcao_recebem_403_ao_decidir_solicitacao(self):
+    def test_profissional_recebe_403_ao_decidir_solicitacao(self):
         solicitacao = SolicitacaoVinculo.objects.create(
             paciente=self.paciente,
             profissional=self.profissional,
         )
-        for usuario in [self.profissional, self.recepcao]:
-            self.client.force_login(usuario)
-            for decisao in ['aprovar', 'recusar']:
-                resposta = self.client.post(reverse(
-                    'decidir_solicitacao_vinculo', args=[solicitacao.pk, decisao],
-                ))
-                self.assertEqual(resposta.status_code, 403)
+        self.client.force_login(self.profissional)
+        for decisao in ['aprovar', 'recusar']:
+            resposta = self.client.post(reverse(
+                'decidir_solicitacao_vinculo', args=[solicitacao.pk, decisao],
+            ))
+            self.assertEqual(resposta.status_code, 403)
         solicitacao.refresh_from_db()
         self.assertEqual(solicitacao.status, SolicitacaoVinculo.PENDENTE)
         self.assertFalse(self.paciente.profissionais.filter(pk=self.profissional.pk).exists())
+
+    def test_recepcao_aprova_e_recusa_solicitacoes(self):
+        solicitacao = SolicitacaoVinculo.objects.create(
+            paciente=self.paciente,
+            profissional=self.profissional,
+        )
+        self.client.force_login(self.recepcao)
+        resposta = self.client.post(reverse(
+            'decidir_solicitacao_vinculo', args=[solicitacao.pk, 'aprovar'],
+        ))
+        self.assertRedirects(resposta, reverse('solicitacoes_vinculo'))
+        solicitacao.refresh_from_db()
+        self.assertEqual(solicitacao.status, SolicitacaoVinculo.APROVADA)
+        self.assertEqual(solicitacao.decidido_por, self.recepcao)
+        self.assertTrue(self.paciente.profissionais.filter(pk=self.profissional.pk).exists())
+
+        self.paciente.profissionais.remove(self.colega)
+        outra = SolicitacaoVinculo.objects.create(
+            paciente=self.paciente,
+            profissional=self.colega,
+        )
+        resposta = self.client.post(reverse(
+            'decidir_solicitacao_vinculo', args=[outra.pk, 'recusar'],
+        ))
+        self.assertRedirects(resposta, reverse('solicitacoes_vinculo'))
+        outra.refresh_from_db()
+        self.assertEqual(outra.status, SolicitacaoVinculo.RECUSADA)
+        self.assertEqual(outra.decidido_por, self.recepcao)
+        self.assertFalse(self.paciente.profissionais.filter(pk=self.colega.pk).exists())
+
+    def test_menu_da_recepcao_mostra_apenas_as_novas_permissoes(self):
+        self.client.force_login(self.recepcao)
+        resposta = self.client.get(reverse('dashboard'))
+        for nome in [
+            'criar_paciente', 'solicitacoes_vinculo', 'relatorios_prontuarios',
+            'lista_parceiros', 'dashboard_financeiro',
+        ]:
+            self.assertContains(resposta, reverse(nome))
+        html = resposta.content.decode()
+        for caminho in ['/prontuarios/', '/usuarios/', '/auditoria/']:
+            self.assertNotIn(f'href="{caminho}"', html)
 
     def test_master_aprova_solicitacao(self):
         master = Usuario.objects.create_user(username='master_lista', perfil='master', telefone='43999999999')

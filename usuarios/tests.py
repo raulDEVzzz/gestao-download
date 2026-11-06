@@ -318,3 +318,36 @@ class ForcaBrutaTests(TestCase):
     def test_admin_lista_bloqueios(self):
         self.assertIn('bloqueado_ate', TentativaAcessoAdmin.list_display)
         self.assertIn('desbloquear', TentativaAcessoAdmin.actions)
+
+
+class PermissoesPorPerfilTests(TestCase):
+    def test_recepcao_recebe_somente_as_novas_capacidades(self):
+        recepcao = Usuario(perfil='recepcionista')
+        self.assertTrue(recepcao.pode_cadastrar_pacientes())
+        self.assertTrue(recepcao.pode_analisar_vinculos())
+        self.assertTrue(recepcao.pode_gerenciar_parceiros())
+        self.assertTrue(recepcao.pode_acessar_financeiro())
+        self.assertTrue(recepcao.pode_gerenciar_financeiro())
+        self.assertTrue(recepcao.pode_gerar_relatorios())
+        self.assertFalse(recepcao.is_admin())
+        self.assertFalse(recepcao.is_profissional())
+
+    def test_profissional_mantem_apenas_relatorios_entre_as_capacidades_administrativas(self):
+        profissional = Usuario(perfil='profissional')
+        self.assertTrue(profissional.pode_gerar_relatorios())
+        self.assertFalse(profissional.pode_cadastrar_pacientes())
+        self.assertFalse(profissional.pode_analisar_vinculos())
+        self.assertFalse(profissional.pode_gerenciar_parceiros())
+        self.assertFalse(profissional.pode_acessar_financeiro())
+        self.assertFalse(profissional.pode_gerenciar_financeiro())
+
+    def test_admin_e_master_mantem_todas_as_capacidades(self):
+        for perfil in ['admin', 'master']:
+            with self.subTest(perfil=perfil):
+                usuario = Usuario(perfil=perfil)
+                self.assertTrue(usuario.pode_cadastrar_pacientes())
+                self.assertTrue(usuario.pode_analisar_vinculos())
+                self.assertTrue(usuario.pode_gerenciar_parceiros())
+                self.assertTrue(usuario.pode_acessar_financeiro())
+                self.assertTrue(usuario.pode_gerenciar_financeiro())
+                self.assertTrue(usuario.pode_gerar_relatorios())

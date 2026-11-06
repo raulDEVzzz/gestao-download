@@ -4,9 +4,11 @@
 {% block content %}
 <div class="page-header">
     <h1><i class="bi bi-diagram-3 me-2"></i>Projetos</h1>
+    {% if request.user.pode_gerenciar_financeiro %}
     <a href="{% url 'criar_projeto' %}" class="btn btn-primary">
         <i class="bi bi-plus-lg me-1"></i> Novo projeto
     </a>
+    {% endif %}
 </div>
 
 <div class="card mb-3">
@@ -74,6 +76,7 @@
                         <a href="{% url 'detalhe_projeto' projeto.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
                             <i class="bi bi-eye"></i>
                         </a>
+                        {% if request.user.pode_gerenciar_financeiro %}
                         <a href="{% url 'editar_projeto' projeto.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
                             <i class="bi bi-pencil"></i>
                         </a>
@@ -89,6 +92,7 @@
                             </button>
                             {% endif %}
                         </form>
+                        {% endif %}
                     </td>
                 </tr>
                 {% empty %}

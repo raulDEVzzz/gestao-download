@@ -16,18 +16,18 @@ Este documento resume o que o sistema já faz hoje e as decisões que ainda depe
 
 ### Prontuário e anexos
 
-- Registro de atendimentos por profissionais vinculados ao paciente, com tipo de consulta, data, queixa, evolução geral, evolução física, cognitiva e comportamental, conduta, próxima consulta e observações.
+- Registro de atendimentos por profissionais vinculados ao paciente, com tipo de consulta, data e hora, queixa, evolução geral, evolução física, cognitiva e comportamental, conduta, próxima consulta e observações.
 - Histórico dos atendimentos da equipe para o mesmo paciente.
 - Cada profissional edita apenas os próprios registros; a administração também pode editar.
-- Toda criação, edição, envio ou remoção de anexo gera uma versão com autor, data, motivo e dados anteriores.
-- Anexos em PDF, imagens, DOCX e ODT, com limite de 10 MB. Ficam em área privada, com download registrado e remoção sem apagar o histórico.
+- Toda criação, edição com mudança, envio ou remoção de anexo gera uma versão com autor, data, motivo e dados anteriores.
+- Anexos em PDF, imagens, arquivos do Word e documentos de texto, com limite de 10 MB por arquivo. Ficam em área privada, com download registrado e remoção sem apagar o histórico.
 - Paciente arquivado não recebe novos atendimentos até ser reativado.
 
 ### Relatórios
 
-- Geração de relatório por paciente em PDF ou Word (DOCX).
+- Geração de relatório por paciente em PDF ou Word, com cada consulta separada por linha divisória e cabeçalho próprio (data, paciente e profissional).
 - Filtros por período e por profissionais.
-- Acesso apenas para administração e profissionais com permissão sobre o paciente.
+- Acesso para administração, recepção e profissionais com permissão sobre o paciente.
 - Cada relatório gerado fica registrado na auditoria.
 
 ### Aniversários
@@ -58,33 +58,43 @@ Este documento resume o que o sistema já faz hoje e as decisões que ainda depe
 - Login, logout, troca de senha e redefinição de senha pela administração.
 - Criação e edição de usuários pela administração, com possibilidade de desativar o acesso.
 - Proteção para não deixar o sistema sem nenhum administrador ativo.
-- Exigência de senha forte e opção de obrigar a troca no próximo acesso.
+- Exigência de senha forte. A senha definida pela administração é provisória e deve ser trocada no primeiro acesso.
 - Sessão encerrada por inatividade, com padrão de 30 minutos.
 - Bloqueio temporário após várias tentativas de login erradas.
-- Restrição opcional de horário e de rede para profissionais e recepção. Quando ativada, funciona de segunda a sexta, dentro do horário configurado; profissionais também precisam estar em uma rede autorizada. A administração não é restringida.
+- Restrição opcional de horário para profissionais e recepção. Para profissionais, também é possível exigir uma rede autorizada. Quando ativada, funciona de segunda a sexta, dentro do horário configurado. A administração não é restringida.
 
 ### Auditoria
 
-- Registro que não pode ser alterado nem apagado de: visualização de prontuário, geração de relatório, download de anexo, pedido, aprovação e recusa de vínculo, login com sucesso, falha de login e logout.
+- Registro que não pode ser alterado nem apagado de: visualização, criação e edição de prontuário; adição e remoção de anexo; download de anexo; geração de relatório; pedido, aprovação e recusa de vínculo; login com sucesso, falha de login e logout.
+- Na tela de auditoria, os detalhes mostram quais campos mudaram e há um link para o histórico de versões do prontuário. O conteúdo clínico não é copiado para a auditoria.
 - Consulta dos registros apenas pela administração, com filtros por usuário, ação, paciente e período.
 
 ### O que o sistema ainda não faz
 
+- O usuário não recupera a própria senha sozinho; a administração redefine a senha e entrega uma senha provisória.
+- O financeiro não gera relatório para exportar, não anexa comprovantes e não emite recibos.
 - Não possui backup automático.
 - Não possui autenticação em dois fatores.
 - Não possui integração com Google Forms.
 - Não possui área para pacientes ou familiares consultarem informações.
-- Não possui controle de consentimento LGPD dentro do sistema.
+- Não possui controle de consentimento LGPD (Lei Geral de Proteção de Dados) dentro do sistema.
 - Não envia WhatsApp automaticamente; apenas prepara a mensagem para envio manual.
 - Não possui agenda de atendimentos, controle de presença ou cobrança online.
+
+## Antes de começar a usar de verdade
+
+- Comece com um banco novo, sem os dados de teste usados durante a implantação.
+- Crie uma senha própria e individual para cada pessoa. A senha definida pela administração é provisória e o sistema pede a troca no primeiro acesso.
+- Defina quem administra o sistema e quem mantém os cadastros de usuários.
+- Preencha telefone e e-mail da entidade nas configurações, para que apareçam nos relatórios.
 
 ## Quem acessa o quê
 
 | Perfil | Acesso |
 |---|---|
-| Master e administrador | Tudo: pacientes, prontuários, relatórios, aniversários, parceiros, financeiro, usuários e auditoria. |
+| Master e administrador | Pacientes, prontuários (ver, editar e cuidar dos anexos, sem criar novos registros clínicos), relatórios, aniversários, parceiros, financeiro, usuários e auditoria. |
 | Profissional de saúde | Painel, seus pacientes vinculados, diretório para pedir novos vínculos, prontuários dos pacientes vinculados e relatórios desses pacientes. Não acessa parceiros, financeiro, usuários nem auditoria. Pode ter restrição de horário e de rede. |
-| Recepcionista | Painel, dados administrativos de todos os pacientes e aniversários. Não vê prontuários, relatórios, parceiros, financeiro, usuários nem auditoria. Não cadastra nem edita pacientes. Pode ter restrição de horário. |
+| Recepcionista | Painel, dados administrativos de todos os pacientes e aniversários, cadastro de novos pacientes, análise de solicitações de vínculo, relatórios (PDF/DOCX), parceiros e financeiro com acesso total. Não acessa as telas de prontuários (não cria, edita nem consulta registros), mas pode gerar relatórios em PDF/DOCX, com cada geração registrada na auditoria. Não acessa usuários nem auditoria. Não edita pacientes. Pode ter restrição de horário. |
 
 Todos os perfis podem ver o próprio perfil e trocar a própria senha.
 
@@ -92,7 +102,7 @@ Todos os perfis podem ver o próprio perfil e trocar a própria senha.
 
 ### Onde hospedar
 
-O sistema pode ficar em um computador/servidor dentro da ONG ou em um serviço de hospedagem na internet. A escolha muda o custo, a disponibilidade e a forma de proteger o acesso. Se a ONG quiser usar a restrição por rede local para profissionais, o servidor precisa estar na rede da ONG ou acesso por VPN.
+O sistema pode ficar em um computador/servidor dentro da ONG ou em um serviço de hospedagem na internet. A escolha muda o custo, a disponibilidade e a forma de proteger o acesso. Se a ONG quiser usar a restrição por rede local para profissionais, o servidor precisa estar na rede da ONG ou o acesso de fora precisa passar por uma VPN (acesso seguro de fora à rede da ONG).
 
 ### Backup automático
 
@@ -116,8 +126,8 @@ A autenticação em dois fatores ainda não está implementada. A ONG precisa de
 
 ### Dados oficiais da entidade
 
-A ONG precisa confirmar o nome oficial, CNPJ, endereço, telefone, e-mail e logo que aparecerão nos relatórios e nas mensagens de aniversário. Esses dados são configurados no sistema e podem estar vazios ou com valores de exemplo.
+A ONG precisa confirmar o nome oficial, CNPJ, endereço, telefone, e-mail e logo que aparecerão nos relatórios. O nome da entidade também é usado nas mensagens de aniversário. Esses dados são configurados no sistema e podem estar vazios ou com valores de exemplo.
 
 ### Uso do preenchimento automático de CEP
 
-A busca automática de endereço pelo ViaCEP vem desligada. Se for ativada, o CEP digitado será enviado a um serviço externo. A ONG precisa decidir se aceita essa consulta externa ou se mantém o preenchimento manual.
+A busca automática de endereço está disponível no sistema e foi mantida ativa neste ambiente. Quando ativa, o CEP digitado é enviado ao serviço ViaCEP, que devolve rua, bairro, cidade e estado para preencher o cadastro. A ONG deve confirmar se aceita essa consulta externa ou se prefere manter o preenchimento manual dos endereços.

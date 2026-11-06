@@ -9,11 +9,19 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 from PIL import Image
+from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm, mm
 from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import BaseDocTemplate, Frame, KeepTogether, PageTemplate, Paragraph, Spacer
+from reportlab.platypus import (
+    BaseDocTemplate,
+    Frame,
+    HRFlowable,
+    KeepTogether,
+    PageTemplate,
+    Paragraph,
+)
 
 
 def _logo_path():
@@ -49,9 +57,15 @@ def _identificacao(paciente):
     ]
 
 
+def _titulo_consulta(registro):
+    data = registro.data_consulta.strftime('%d/%m/%Y')
+    if registro.hora_consulta:
+        data = f'{data} às {registro.hora_consulta.strftime("%H:%M")}'
+    return f'Consulta — {data}'
+
+
 def _campos_registro(registro):
     return [
-        ('Profissional', registro.profissional.nome_completo),
         ('Tipo', registro.get_tipo_consulta_display()),
         ('Evolução', registro.evolucao),
         ('Evolução física', registro.evolucao_fisica),
@@ -159,7 +173,15 @@ def gerar_pdf(paciente, registros, usuario):
     titulo_secao = ParagraphStyle(
         'TituloSecao', parent=estilos['Heading2'], fontSize=11, spaceAfter=4, keepWithNext=1,
     )
-    subtitulo = ParagraphStyle('Subtitulo', parent=estilos['Heading3'], fontSize=9.5, spaceBefore=8, spaceAfter=2)
+    cabecalho_consulta = ParagraphStyle(
+        'CabecalhoConsulta', parent=estilos['Heading3'], fontSize=10, leading=13,
+        textColor=colors.HexColor('#1f3a5f'), backColor=colors.HexColor('#e8eef7'),
+        borderPadding=5, spaceBefore=0, spaceAfter=4,
+    )
+    identificacao_consulta = ParagraphStyle(
+        'IdentificacaoConsulta', parent=estilos['BodyText'], fontSize=8.8, leading=11,
+        textColor=colors.HexColor('#333333'), spaceAfter=4,
+    )
     corpo = ParagraphStyle('Corpo', parent=estilos['BodyText'], fontSize=9, leading=12)
 
     elementos = [Paragraph('Identificação do paciente', titulo_secao)]
@@ -170,9 +192,19 @@ def gerar_pdf(paciente, registros, usuario):
     if not registros:
         elementos.append(Paragraph('Nenhum registro encontrado para os filtros selecionados.', corpo))
     for registro in registros:
-        hora = registro.hora_consulta.strftime('%H:%M') if registro.hora_consulta else ''
-        cabecalho = f'{registro.data_consulta.strftime("%d/%m/%Y")} {hora} — {registro.profissional.nome_completo}'
-        bloco = [Paragraph(escape(cabecalho), subtitulo)]
+        bloco = [
+            HRFlowable(
+                width='100%', thickness=0.8, color=colors.HexColor('#9fb3c8'),
+                spaceBefore=9, spaceAfter=7,
+            ),
+            Paragraph(escape(_titulo_consulta(registro)), cabecalho_consulta),
+            Paragraph(
+                f'<b>Paciente:</b> {escape(paciente.nome)}'
+                f' &nbsp;&nbsp;&nbsp; <b>Profissional:</b> '
+                f'{escape(registro.profissional.nome_completo)}',
+                identificacao_consulta,
+            ),
+        ]
         for rotulo, valor in _campos_registro(registro):
             if valor:
                 texto = escape(str(valor)).replace('\n', '<br/>')
@@ -320,6 +352,14 @@ def _altura_cabecalho_docx(logo):
     return Cm(0.8) + altura_bloco + Cm(1.3)
 
 
+def _divisoria_docx(documento):
+    paragrafo = documento.add_paragraph()
+    _compacto(paragrafo)
+    paragrafo.paragraph_format.space_before = Pt(10)
+    paragrafo.paragraph_format.space_after = Pt(7)
+    _linha_inferior(paragrafo)
+
+
 def gerar_docx(paciente, registros, usuario):
     documento = Document()
     secao = documento.sections[0]
@@ -344,11 +384,15 @@ def gerar_docx(paciente, registros, usuario):
     if not registros:
         documento.add_paragraph('Nenhum registro encontrado para os filtros selecionados.')
     for registro in registros:
-        hora = registro.hora_consulta.strftime('%H:%M') if registro.hora_consulta else ''
-        documento.add_heading(
-            f'{registro.data_consulta.strftime("%d/%m/%Y")} {hora} — {registro.profissional.nome_completo}',
-            level=3,
-        )
+        _divisoria_docx(documento)
+        titulo = documento.add_heading(_titulo_consulta(registro), level=3)
+        titulo.paragraph_format.keep_with_next = True
+        identificacao = documento.add_paragraph()
+        identificacao.add_run('Paciente: ').bold = True
+        identificacao.add_run(paciente.nome)
+        identificacao.add_run('    Profissional: ').bold = True
+        identificacao.add_run(registro.profissional.nome_completo)
+        identificacao.paragraph_format.keep_with_next = True
         for rotulo, valor in _campos_registro(registro):
             if valor:
                 paragrafo = documento.add_paragraph()

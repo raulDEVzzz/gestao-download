@@ -4,9 +4,11 @@
 {% block content %}
 <div class="page-header">
     <h1><i class="bi bi-cash-coin me-2"></i>Contribuições</h1>
+    {% if request.user.pode_gerenciar_financeiro %}
     <a href="{% url 'criar_contribuicao' %}" class="btn btn-primary">
         <i class="bi bi-plus-lg me-1"></i> Nova Contribuição
     </a>
+    {% endif %}
 </div>
 
 <div class="card mb-3">
@@ -104,9 +106,11 @@
                         <a href="{% url 'detalhe_contribuicao' contribuicao.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
                             <i class="bi bi-eye"></i>
                         </a>
+                        {% if request.user.pode_gerenciar_financeiro %}
                         <a href="{% url 'editar_contribuicao' contribuicao.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
                             <i class="bi bi-pencil"></i>
                         </a>
+                        {% endif %}
                     </td>
                 </tr>
                 {% empty %}

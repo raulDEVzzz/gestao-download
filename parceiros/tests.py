@@ -40,27 +40,50 @@ class ParceiroPermissoesTests(TestCase):
             ('editar_parceiro', {'pk': self.parceiro.pk}),
         ]
 
-    def test_profissional_e_recepcao_recebem_403(self):
-        for usuario in [self.profissional, self.recepcao]:
-            self.client.force_login(usuario)
-            for nome, kwargs in self.rotas_get():
-                with self.subTest(usuario=usuario.username, rota=nome):
-                    self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 403)
-                    self.assertEqual(
-                        self.client.post(reverse(nome, kwargs=kwargs), dados_parceiro()).status_code, 403,
-                    )
-            self.assertEqual(
-                self.client.post(reverse('alternar_ativo_parceiro', args=[self.parceiro.pk])).status_code, 403,
-            )
+    def test_profissional_recebe_403(self):
+        self.client.force_login(self.profissional)
+        for nome, kwargs in self.rotas_get():
+            with self.subTest(rota=nome):
+                self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 403)
+                self.assertEqual(
+                    self.client.post(reverse(nome, kwargs=kwargs), dados_parceiro()).status_code, 403,
+                )
+        self.assertEqual(
+            self.client.post(reverse('alternar_ativo_parceiro', args=[self.parceiro.pk])).status_code, 403,
+        )
         self.parceiro.refresh_from_db()
         self.assertTrue(self.parceiro.ativo)
         self.assertEqual(Parceiro.objects.count(), 1)
 
-    def test_menu_aparece_somente_para_admin(self):
+    def test_recepcao_tem_acesso_total_aos_parceiros(self):
+        self.client.force_login(self.recepcao)
+        for nome, kwargs in self.rotas_get():
+            with self.subTest(rota=nome):
+                self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 200)
+
+        resposta = self.client.post(
+            reverse('criar_parceiro'),
+            dados_parceiro(nome='Parceiro da Recepção', documento=''),
+        )
+        parceiro = Parceiro.objects.get(nome='Parceiro da Recepção')
+        self.assertRedirects(resposta, reverse('detalhe_parceiro', args=[parceiro.pk]))
+
+        dados = dados_parceiro(nome='Parceiro da Recepção Editado', documento='')
+        resposta = self.client.post(reverse('editar_parceiro', args=[parceiro.pk]), dados)
+        self.assertRedirects(resposta, reverse('detalhe_parceiro', args=[parceiro.pk]))
+        parceiro.refresh_from_db()
+        self.assertEqual(parceiro.nome, 'Parceiro da Recepção Editado')
+
+        resposta = self.client.post(reverse('alternar_ativo_parceiro', args=[parceiro.pk]))
+        self.assertRedirects(resposta, reverse('detalhe_parceiro', args=[parceiro.pk]))
+        parceiro.refresh_from_db()
+        self.assertFalse(parceiro.ativo)
+
+    def test_menu_aparece_para_admin_e_recepcao(self):
         for usuario, visivel in [
             (self.admin, True),
             (self.profissional, False),
-            (self.recepcao, False),
+            (self.recepcao, True),
         ]:
             self.client.force_login(usuario)
             resposta = self.client.get(reverse('dashboard'))

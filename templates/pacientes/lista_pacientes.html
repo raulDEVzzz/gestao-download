@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-header">
     <h1><i class="bi bi-people me-2"></i>{{ titulo_lista }}</h1>
-    {% if request.user.is_admin %}
+    {% if request.user.pode_cadastrar_pacientes %}
     <a href="{% url 'criar_paciente' %}" class="btn btn-primary">
         <i class="bi bi-person-plus me-1"></i> Novo Paciente
     </a>
@@ -87,7 +87,7 @@
             <i class="bi bi-person-x fs-1"></i>
             <p class="mt-2">Nenhum paciente encontrado.</p>
             {% if request.user.is_profissional and not todos %}<a href="{% url 'todos_pacientes' %}" class="btn btn-primary">Escolher em Todos os Pacientes</a>{% endif %}
-            {% if request.user.is_admin %}
+            {% if request.user.pode_cadastrar_pacientes %}
             <a href="{% url 'criar_paciente' %}" class="btn btn-primary">Cadastrar primeiro paciente</a>
             {% endif %}
         </div>

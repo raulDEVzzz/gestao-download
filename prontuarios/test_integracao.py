@@ -18,10 +18,8 @@ class IntegracaoTests(TestCase):
         cls.outro = Paciente.objects.create(nome='Paciente oculto', data_nascimento='2010-01-02', sexo='F')
         cls.registro = Prontuario.objects.create(paciente=cls.paciente, profissional=cls.autor, data_consulta='2026-01-02', evolucao='Texto <teste> & seguro', evolucao_fisica='DIMENSAO_FISICA')
 
-    def test_menu_de_relatorios_visivel_apenas_para_admin_e_profissional(self):
-        self.client.force_login(self.recepcao)
-        self.assertNotContains(self.client.get(reverse('dashboard')), reverse('relatorios_prontuarios'))
-        for usuario in [self.prof, self.admin]:
+    def test_menu_de_relatorios_visivel_para_admin_profissional_e_recepcao(self):
+        for usuario in [self.recepcao, self.prof, self.admin]:
             self.client.force_login(usuario)
             self.assertContains(self.client.get(reverse('dashboard')), reverse('relatorios_prontuarios'))
 

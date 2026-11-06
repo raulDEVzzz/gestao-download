@@ -13,7 +13,12 @@ from django.utils import timezone
 from datetime import date, timedelta, datetime
 from .models import Paciente, SolicitacaoVinculo, RegistroLembreteAniversario
 from .forms import PacienteForm
-from .permissoes import pacientes_visiveis, acesso_clinico
+from .permissoes import (
+    acesso_clinico,
+    exigir_pode_analisar_vinculos,
+    pacientes_visiveis,
+    pode_cadastrar_pacientes,
+)
 from .busca import pks_com_texto_normalizado
 from .whatsapp import link_whatsapp, numero_destinatario, telefone_destinatario
 from django.core.exceptions import PermissionDenied
@@ -185,8 +190,7 @@ def adicionar_meu_paciente(request, pk):
 
 @login_required
 def solicitacoes_vinculo(request):
-    if not request.user.is_admin():
-        raise PermissionDenied('Apenas administradores podem analisar solicitações de vínculo.')
+    exigir_pode_analisar_vinculos(request.user)
     solicitacoes = SolicitacaoVinculo.objects.filter(
         status=SolicitacaoVinculo.PENDENTE,
     ).select_related('paciente', 'profissional').order_by('solicitado_em')
@@ -196,8 +200,7 @@ def solicitacoes_vinculo(request):
 @login_required
 @require_POST
 def decidir_solicitacao_vinculo(request, pk, decisao):
-    if not request.user.is_admin():
-        raise PermissionDenied('Apenas administradores podem analisar solicitações de vínculo.')
+    exigir_pode_analisar_vinculos(request.user)
     if decisao not in ('aprovar', 'recusar'):
         raise PermissionDenied('Decisão inválida.')
 
@@ -307,8 +310,8 @@ def foto_paciente(request, pk):
 
 @login_required
 def criar_paciente(request):
-    if not request.user.is_admin():
-        messages.error(request, 'Apenas administradores podem cadastrar pacientes.')
+    if not pode_cadastrar_pacientes(request.user):
+        messages.error(request, 'Você não tem permissão para cadastrar pacientes.')
         return redirect('lista_pacientes')
 
     form = PacienteForm(request.POST or None, request.FILES or None, user=request.user)

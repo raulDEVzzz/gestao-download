@@ -42,7 +42,7 @@
     </div>
     {% endif %}
     {% endif %}
-    {% if request.user.is_admin %}
+    {% if request.user.pode_cadastrar_pacientes %}
     <div class="col-sm-6 col-lg-3">
         <div class="stat-card" style="background: linear-gradient(135deg, #0284c7, #0369a1);">
             <a href="{% url 'criar_paciente' %}" class="text-white text-decoration-none">

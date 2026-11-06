@@ -103,7 +103,7 @@ Os testes usam um banco separado e não alteram os dados locais. `makemigrations
 | Master | Mesmas permissões administrativas do administrador. |
 | Administrador | Todos os pacientes, dados clínicos, prontuários, relatórios, parceiros, financeiro, usuários e auditoria. Pode cadastrar e editar pacientes e usuários. |
 | Profissional de Saúde | Apenas os pacientes vinculados a ele. Pode consultar o diretório de todos os pacientes e solicitar vínculo, mas o cadastro completo e os prontuários só ficam disponíveis após aprovação. Pode criar registros clínicos, consultar os registros da equipe para o mesmo paciente e gerar relatórios. Edita apenas os próprios registros. Não acessa parceiros, financeiro, usuários ou auditoria. |
-| Recepcionista | Todos os pacientes, somente para dados administrativos e aniversários no seu escopo. Não vê prontuários, relatórios, parceiros, financeiro, usuários ou auditoria. Não cadastra nem edita pacientes. |
+| Recepcionista | Todos os pacientes, para dados administrativos e aniversários no seu escopo. Pode cadastrar novos pacientes (sem editar os existentes), aprovar ou recusar solicitações de vínculo, gerar relatórios em PDF/DOCX e gerenciar parceiros e o financeiro com acesso total. Não acessa as telas de prontuários (não cria, edita nem consulta registros), mas pode gerar relatórios em PDF/DOCX, com cada geração registrada na auditoria. Não acessa usuários nem auditoria. |
 
 Todos os perfis autenticados acessam o painel inicial, o próprio perfil, a troca de senha e a página "Sobre a ONG". As fotos de pacientes e os anexos de prontuário são servidos por rotas privadas, com verificação de permissão.
 

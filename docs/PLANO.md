@@ -792,7 +792,7 @@ Uma fase só é considerada concluída quando:
 | **WhatsApp (R10)** | Click-to-chat (`wa.me`) ou Cloud API oficial | Ver seção 4.1; automático via WhatsApp Web não é recomendado |
 | **Formatos de relatório (R7)** | Confirmar somente PDF + DOCX (remover CSV/ODT) | Afeta testes, interface e `APRESENTACAO.md` |
 | **Horário comercial (R8)** | Confirmar 08:00–18:00 seg–sex e tratamento de feriados | Pode bloquear profissionais em feriados |
-| **Acesso financeiro (R11)** | Confirmar que somente admin/master acessa | Recepcionista pode precisar lançar despesas? |
+| **Acesso financeiro (R11)** | Resolvido: admin/master e recepção têm CRUD completo | A recepção pode consultar, lançar, editar e cancelar projetos, contribuições e despesas |
 | **Anexos (R5)** | Confirmar limite de 10 MB, tipos permitidos e política de retenção | Afeta armazenamento e LGPD |
 | **Dados da entidade (R7)** | Fornecer CNPJ, endereço, telefone, e-mail e logo oficial | Cabeçalho do relatório |
 | **Backfill R1** | Fornecer telefone/parentesco reais para os registros incompletos | Sem isso, cadastros antigos continuam incompletos |

@@ -90,20 +90,24 @@ class FinanceiroPermissoesTests(TestCase):
             data=date(2026, 1, 1), status='pago', criado_por=cls.admin,
         )
 
-    def rotas_get(self):
+    def rotas_leitura(self):
         return [
             ('dashboard_financeiro', {}),
             ('lista_projetos', {}),
-            ('criar_projeto', {}),
             ('detalhe_projeto', {'pk': self.projeto.pk}),
-            ('editar_projeto', {'pk': self.projeto.pk}),
             ('lista_contribuicoes', {}),
-            ('criar_contribuicao', {}),
             ('detalhe_contribuicao', {'pk': self.contribuicao.pk}),
-            ('editar_contribuicao', {'pk': self.contribuicao.pk}),
             ('lista_despesas', {}),
-            ('criar_despesa', {}),
             ('detalhe_despesa', {'pk': self.despesa.pk}),
+        ]
+
+    def rotas_escrita(self):
+        return [
+            ('criar_projeto', {}),
+            ('editar_projeto', {'pk': self.projeto.pk}),
+            ('criar_contribuicao', {}),
+            ('editar_contribuicao', {'pk': self.contribuicao.pk}),
+            ('criar_despesa', {}),
             ('editar_despesa', {'pk': self.despesa.pk}),
         ]
 
@@ -122,30 +126,115 @@ class FinanceiroPermissoesTests(TestCase):
                 with self.subTest(usuario=usuario.username, rota=nome):
                     self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 200)
 
-    def test_profissional_e_recepcao_recebem_403_nas_rotas_de_projetos(self):
-        for usuario in [self.profissional, self.recepcao]:
-            self.client.force_login(usuario)
-            for nome, kwargs in self.rotas_projetos():
-                with self.subTest(usuario=usuario.username, rota=nome):
-                    self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 403)
+    def test_profissional_recebe_403_nas_rotas_de_projetos(self):
+        self.client.force_login(self.profissional)
+        for nome, kwargs in self.rotas_projetos():
+            with self.subTest(rota=nome):
+                self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 403)
 
-    def test_profissional_e_recepcao_recebem_403(self):
-        for usuario in [self.profissional, self.recepcao]:
-            self.client.force_login(usuario)
-            for nome, kwargs in self.rotas_get():
-                with self.subTest(usuario=usuario.username, rota=nome):
-                    self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 403)
-                    self.assertEqual(self.client.post(reverse(nome, kwargs=kwargs), {}).status_code, 403)
-            for nome, kwargs in [
-                ('cancelar_contribuicao', {'pk': self.contribuicao.pk}),
-                ('cancelar_despesa', {'pk': self.despesa.pk}),
-                ('alternar_ativo_projeto', {'pk': self.projeto.pk}),
-            ]:
-                self.assertEqual(self.client.post(reverse(nome, kwargs=kwargs)).status_code, 403)
+    def test_profissional_recebe_403(self):
+        self.client.force_login(self.profissional)
+        for nome, kwargs in self.rotas_leitura() + self.rotas_escrita():
+            with self.subTest(rota=nome):
+                self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 403)
+                self.assertEqual(self.client.post(reverse(nome, kwargs=kwargs), {}).status_code, 403)
+        for nome, kwargs in [
+            ('cancelar_contribuicao', {'pk': self.contribuicao.pk}),
+            ('cancelar_despesa', {'pk': self.despesa.pk}),
+            ('alternar_ativo_projeto', {'pk': self.projeto.pk}),
+        ]:
+            self.assertEqual(self.client.post(reverse(nome, kwargs=kwargs)).status_code, 403)
         self.assertEqual(Contribuicao.objects.count(), 1)
         self.assertEqual(Despesa.objects.count(), 1)
         self.projeto.refresh_from_db()
         self.assertTrue(self.projeto.ativo)
+
+    def test_recepcao_acessa_rotas_de_leitura_do_financeiro(self):
+        self.client.force_login(self.recepcao)
+        for nome, kwargs in self.rotas_leitura():
+            with self.subTest(rota=nome):
+                self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 200)
+
+    def test_recepcao_acessa_formularios_de_escrita(self):
+        self.client.force_login(self.recepcao)
+        for nome, kwargs in self.rotas_escrita():
+            with self.subTest(rota=nome):
+                self.assertEqual(self.client.get(reverse(nome, kwargs=kwargs)).status_code, 200)
+
+    def test_recepcao_cria_edita_e_cancela_lancamentos(self):
+        self.client.force_login(self.recepcao)
+
+        resposta = self.client.post(reverse('criar_projeto'), dados_projeto(nome='Projeto da Recepção'))
+        projeto = Projeto.objects.get(nome='Projeto da Recepção')
+        self.assertRedirects(resposta, reverse('detalhe_projeto', args=[projeto.pk]))
+
+        resposta = self.client.post(reverse('criar_contribuicao'), dados_contribuicao(
+            doador_nome='Doador da Recepção', projeto=projeto.pk,
+        ))
+        contribuicao = Contribuicao.objects.get(doador_nome='Doador da Recepção')
+        self.assertRedirects(
+            resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]),
+        )
+
+        resposta = self.client.post(reverse('criar_despesa'), dados_despesa(
+            descricao='Despesa da Recepção', projeto=projeto.pk,
+        ))
+        despesa = Despesa.objects.get(descricao='Despesa da Recepção')
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+
+        resposta = self.client.post(
+            reverse('editar_projeto', args=[projeto.pk]),
+            dados_projeto(nome='Projeto da Recepção Editado'),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_projeto', args=[projeto.pk]))
+
+        resposta = self.client.post(
+            reverse('editar_contribuicao', args=[contribuicao.pk]),
+            dados_contribuicao(doador_nome='Doador da Recepção Editado', projeto=projeto.pk),
+        )
+        self.assertRedirects(
+            resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]),
+        )
+
+        resposta = self.client.post(
+            reverse('editar_despesa', args=[despesa.pk]),
+            dados_despesa(descricao='Despesa da Recepção Editada', projeto=projeto.pk),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+
+        self.assertEqual(
+            self.client.post(reverse('cancelar_contribuicao', args=[contribuicao.pk])).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post(reverse('cancelar_despesa', args=[despesa.pk])).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post(reverse('alternar_ativo_projeto', args=[projeto.pk])).status_code,
+            302,
+        )
+        contribuicao.refresh_from_db()
+        despesa.refresh_from_db()
+        projeto.refresh_from_db()
+        self.assertEqual(contribuicao.status, 'cancelado')
+        self.assertEqual(despesa.status, 'cancelado')
+        self.assertFalse(projeto.ativo)
+
+    def test_recepcao_ve_botoes_de_gestao_financeira(self):
+        self.client.force_login(self.recepcao)
+        resposta = self.client.get(reverse('dashboard_financeiro'))
+        for nome in ['criar_projeto', 'criar_contribuicao', 'criar_despesa']:
+            self.assertContains(resposta, reverse(nome))
+
+        resposta = self.client.get(reverse('detalhe_projeto', args=[self.projeto.pk]))
+        for nome, kwargs in [
+            ('editar_projeto', {'pk': self.projeto.pk}),
+            ('alternar_ativo_projeto', {'pk': self.projeto.pk}),
+            ('criar_contribuicao', {}),
+            ('criar_despesa', {}),
+        ]:
+            self.assertContains(resposta, reverse(nome, kwargs=kwargs))
 
     def test_admin_e_master_acessam(self):
         for usuario in [self.admin, self.master]:
@@ -153,12 +242,12 @@ class FinanceiroPermissoesTests(TestCase):
             self.assertEqual(self.client.get(reverse('dashboard_financeiro')).status_code, 200)
             self.assertEqual(self.client.get(reverse('lista_projetos')).status_code, 200)
 
-    def test_menu_aparece_somente_para_admin_e_master(self):
+    def test_menu_aparece_para_admin_master_e_recepcao(self):
         for usuario, visivel in [
             (self.admin, True),
             (self.master, True),
             (self.profissional, False),
-            (self.recepcao, False),
+            (self.recepcao, True),
         ]:
             self.client.force_login(usuario)
             resposta = self.client.get(reverse('dashboard'))

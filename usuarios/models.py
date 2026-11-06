@@ -71,6 +71,24 @@ class Usuario(AbstractUser):
     def is_recepcionista(self):
         return self.perfil == 'recepcionista'
 
+    def pode_cadastrar_pacientes(self):
+        return self.is_admin() or self.is_recepcionista()
+
+    def pode_analisar_vinculos(self):
+        return self.is_admin() or self.is_recepcionista()
+
+    def pode_gerenciar_parceiros(self):
+        return self.is_admin() or self.is_recepcionista()
+
+    def pode_acessar_financeiro(self):
+        return self.is_admin() or self.is_recepcionista()
+
+    def pode_gerenciar_financeiro(self):
+        return self.is_admin() or self.is_recepcionista()
+
+    def pode_gerar_relatorios(self):
+        return self.is_admin() or self.is_profissional() or self.is_recepcionista()
+
 
 class TentativaAcesso(models.Model):
     ESCOPO_USUARIO = 'usuario'

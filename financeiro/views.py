@@ -16,9 +16,14 @@ from .models import Contribuicao, Despesa, Projeto
 from .services import filtrar_periodo, resumo_financeiro
 
 
-def _exigir_admin(user):
-    if not user.is_admin():
-        raise PermissionDenied('Acesso restrito a administradores.')
+def _exigir_acesso_financeiro(user):
+    if not (user.ativo and user.is_active and user.pode_acessar_financeiro()):
+        raise PermissionDenied('Acesso restrito ao financeiro.')
+
+
+def _exigir_gerenciar_financeiro(user):
+    if not (user.ativo and user.is_active and user.pode_gerenciar_financeiro()):
+        raise PermissionDenied('Acesso restrito à gestão financeira.')
 
 
 def _inteiro(valor):
@@ -36,7 +41,7 @@ def _periodo(request):
 
 @login_required
 def dashboard_financeiro(request):
-    _exigir_admin(request.user)
+    _exigir_acesso_financeiro(request.user)
     inicio, fim = _periodo(request)
     projeto_id = _inteiro(request.GET.get('projeto'))
     projeto = get_object_or_404(Projeto, pk=projeto_id) if projeto_id else None
@@ -67,7 +72,7 @@ def dashboard_financeiro(request):
 
 @login_required
 def lista_projetos(request):
-    _exigir_admin(request.user)
+    _exigir_acesso_financeiro(request.user)
     status = request.GET.get('status', '')
     if status not in dict(Projeto.STATUS_CHOICES):
         status = ''
@@ -92,7 +97,7 @@ def lista_projetos(request):
 
 @login_required
 def criar_projeto(request):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_financeiro(request.user)
     form = ProjetoForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         projeto = form.save()
@@ -106,7 +111,7 @@ def criar_projeto(request):
 
 @login_required
 def detalhe_projeto(request, pk):
-    _exigir_admin(request.user)
+    _exigir_acesso_financeiro(request.user)
     projeto = get_object_or_404(Projeto, pk=pk)
     recebido = projeto.contribuicoes.filter(status='recebido').aggregate(total=Sum('valor'))['total']
     custo = projeto.despesas.filter(status='pago').aggregate(total=Sum('valor'))['total']
@@ -124,7 +129,7 @@ def detalhe_projeto(request, pk):
 
 @login_required
 def editar_projeto(request, pk):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_financeiro(request.user)
     projeto = get_object_or_404(Projeto, pk=pk)
     form = ProjetoForm(request.POST or None, instance=projeto)
     if request.method == 'POST' and form.is_valid():
@@ -141,7 +146,7 @@ def editar_projeto(request, pk):
 @login_required
 @require_POST
 def alternar_ativo_projeto(request, pk):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_financeiro(request.user)
     projeto = get_object_or_404(Projeto, pk=pk)
     projeto.ativo = not projeto.ativo
     projeto.save(update_fields=['ativo', 'atualizado_em'])
@@ -154,7 +159,7 @@ def alternar_ativo_projeto(request, pk):
 
 @login_required
 def lista_contribuicoes(request):
-    _exigir_admin(request.user)
+    _exigir_acesso_financeiro(request.user)
     inicio, fim = _periodo(request)
     projeto_id = _inteiro(request.GET.get('projeto'))
     parceiro_id = _inteiro(request.GET.get('parceiro'))
@@ -187,7 +192,7 @@ def lista_contribuicoes(request):
 
 @login_required
 def criar_contribuicao(request):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_financeiro(request.user)
     form = ContribuicaoForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         form.instance.criado_por = request.user
@@ -202,7 +207,7 @@ def criar_contribuicao(request):
 
 @login_required
 def detalhe_contribuicao(request, pk):
-    _exigir_admin(request.user)
+    _exigir_acesso_financeiro(request.user)
     contribuicao = get_object_or_404(
         Contribuicao.objects.select_related('parceiro', 'projeto', 'criado_por'), pk=pk,
     )
@@ -211,7 +216,7 @@ def detalhe_contribuicao(request, pk):
 
 @login_required
 def editar_contribuicao(request, pk):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_financeiro(request.user)
     contribuicao = get_object_or_404(Contribuicao, pk=pk)
     form = ContribuicaoForm(request.POST or None, instance=contribuicao)
     if request.method == 'POST' and form.is_valid():
@@ -228,7 +233,7 @@ def editar_contribuicao(request, pk):
 @login_required
 @require_POST
 def cancelar_contribuicao(request, pk):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_financeiro(request.user)
     contribuicao = get_object_or_404(Contribuicao, pk=pk)
     contribuicao.status = 'cancelado'
     contribuicao.save(update_fields=['status', 'atualizado_em'])
@@ -238,7 +243,7 @@ def cancelar_contribuicao(request, pk):
 
 @login_required
 def lista_despesas(request):
-    _exigir_admin(request.user)
+    _exigir_acesso_financeiro(request.user)
     inicio, fim = _periodo(request)
     projeto_id = _inteiro(request.GET.get('projeto'))
     categoria = request.GET.get('categoria', '')
@@ -273,7 +278,7 @@ def lista_despesas(request):
 
 @login_required
 def criar_despesa(request):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_financeiro(request.user)
     form = DespesaForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         form.instance.criado_por = request.user
@@ -288,7 +293,7 @@ def criar_despesa(request):
 
 @login_required
 def detalhe_despesa(request, pk):
-    _exigir_admin(request.user)
+    _exigir_acesso_financeiro(request.user)
     despesa = get_object_or_404(
         Despesa.objects.select_related('projeto', 'criado_por'), pk=pk,
     )
@@ -297,7 +302,7 @@ def detalhe_despesa(request, pk):
 
 @login_required
 def editar_despesa(request, pk):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_financeiro(request.user)
     despesa = get_object_or_404(Despesa, pk=pk)
     form = DespesaForm(request.POST or None, instance=despesa)
     if request.method == 'POST' and form.is_valid():
@@ -314,7 +319,7 @@ def editar_despesa(request, pk):
 @login_required
 @require_POST
 def cancelar_despesa(request, pk):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_financeiro(request.user)
     despesa = get_object_or_404(Despesa, pk=pk)
     despesa.status = 'cancelado'
     despesa.save(update_fields=['status', 'atualizado_em'])

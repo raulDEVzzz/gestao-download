@@ -25,7 +25,7 @@ As alterações do ensaio ficam salvas no banco normal do projeto.
 4. No cadastro, selecione fisioterapeuta autorizado e fonoaudiólogo autorizado em Profissionais autorizados. Salve e mostre os dados do paciente.
 5. Saia e entre como fisioterapeuta autorizado. Abra o paciente e registre um atendimento com evolução e conduta. Mostre o histórico com data e autoria.
 6. Saia e entre como fonoaudiólogo autorizado. Consulte o registro do fisioterapeuta e mostre que o botão de edição não aparece. Registre um atendimento da outra área.
-7. Entre como recepcionista. Mostre o cadastro administrativo e a ausência de dados clínicos e do menu de prontuários. A recepção não pode consultar prontuários por URL direta.
+7. Entre como recepcionista. Mostre o cadastro administrativo, o cadastro de novo paciente, as solicitações de vínculo, os parceiros, o financeiro e o menu de relatórios. Confirme que ela continua sem acesso a prontuários, usuários e auditoria, inclusive por URL direta.
 8. Entre como um profissional sem vínculo. Mostre Meus Pacientes vazio e solicite acompanhamento em Todos os Pacientes. Antes da aprovação, o cadastro e o histórico não ficam acessíveis. Entre como administrador, aprove a solicitação e confirme que o profissional passa a ver o paciente; registros de outros autores continuam sem permissão de edição.
 9. Volte a administrador, arquive um paciente e use o filtro Arquivados na lista. Abra o cadastro, mostre o histórico preservado e reative o paciente.
 10. Feche com a tabela de requisitos e o planejamento: versões do prontuário, backup e preparação para produção.

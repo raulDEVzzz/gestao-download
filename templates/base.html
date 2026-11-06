@@ -45,7 +45,7 @@
                         <i class="bi bi-people"></i> {% if user.is_profissional %}Meus Pacientes ({{ menu_meus_pacientes }}){% else %}Pacientes ({{ menu_total_pacientes }}){% endif %}
                     </a>
                 </li>
-                {% if user.is_admin %}
+                {% if user.pode_cadastrar_pacientes %}
                 <li class="nav-item">
                     <a href="{% url 'criar_paciente' %}" class="nav-link {% if request.resolver_match.url_name == 'criar_paciente' %}active{% endif %}">
                         <i class="bi bi-person-plus"></i> Novo Paciente
@@ -59,26 +59,35 @@
                         <i class="bi bi-file-medical"></i> Prontuários
                     </a>
                 </li>
+                {% endif %}
+                {% if user.pode_gerar_relatorios %}
                 <li class="nav-section">Relatórios</li>
                 <li class="nav-item"><a href="{% url 'relatorios_prontuarios' %}" class="nav-link {% if request.resolver_match.url_name == 'relatorios_prontuarios' %}active{% endif %}"><i class="bi bi-download"></i> Relatórios</a></li>
                 {% endif %}
-                {% if user.is_admin %}
+                {% if user.is_admin or user.is_recepcionista %}
                 <li class="nav-section">Administração</li>
+                {% if user.pode_analisar_vinculos %}
                 <li class="nav-item">
                     <a href="{% url 'solicitacoes_vinculo' %}" class="nav-link {% if request.resolver_match.url_name == 'solicitacoes_vinculo' %}active{% endif %}">
                         <i class="bi bi-person-check"></i> Solicitações de vínculo
                     </a>
                 </li>
+                {% endif %}
+                {% if user.pode_gerenciar_parceiros %}
                 <li class="nav-item">
                     <a href="{% url 'lista_parceiros' %}" class="nav-link {% if 'parceiro' in request.resolver_match.url_name %}active{% endif %}">
                         <i class="bi bi-buildings"></i> Parceiros
                     </a>
                 </li>
+                {% endif %}
+                {% if user.pode_acessar_financeiro %}
                 <li class="nav-item">
                     <a href="{% url 'dashboard_financeiro' %}" class="nav-link {% if 'financeiro' in request.resolver_match.url_name or 'projeto' in request.resolver_match.url_name or 'contribuicao' in request.resolver_match.url_name or 'despesa' in request.resolver_match.url_name %}active{% endif %}">
                         <i class="bi bi-cash-coin"></i> Financeiro
                     </a>
                 </li>
+                {% endif %}
+                {% if user.is_admin %}
                 <li class="nav-item">
                     <a href="{% url 'lista_usuarios' %}" class="nav-link {% if 'usuario' in request.resolver_match.url_name and request.resolver_match.url_name != 'criar_usuario' %}active{% endif %}">
                         <i class="bi bi-person-gear"></i> Usuários
@@ -94,6 +103,7 @@
                         <i class="bi bi-shield-check"></i> Auditoria
                     </a>
                 </li>
+                {% endif %}
                 {% endif %}
                 <li class="nav-section">Instituição</li>
                 <li class="nav-item">

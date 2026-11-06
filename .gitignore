@@ -19,3 +19,5 @@ __pycache__/
 *.py[cod]
 .venv-novo/
 .venv*/
+
+.coverage

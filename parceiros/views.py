@@ -11,14 +11,14 @@ from .forms import ParceiroForm
 from .models import Parceiro
 
 
-def _exigir_admin(user):
-    if not user.is_admin():
-        raise PermissionDenied('Acesso restrito a administradores.')
+def _exigir_gerenciar_parceiros(user):
+    if not (user.ativo and user.is_active and user.pode_gerenciar_parceiros()):
+        raise PermissionDenied('Acesso restrito à gestão de parceiros.')
 
 
 @login_required
 def lista_parceiros(request):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_parceiros(request.user)
     query = request.GET.get('q', '').strip()
     tipo = request.GET.get('tipo', '')
     if tipo not in dict(Parceiro.TIPO_CHOICES):
@@ -49,7 +49,7 @@ def lista_parceiros(request):
 
 @login_required
 def detalhe_parceiro(request, pk):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_parceiros(request.user)
     parceiro = get_object_or_404(Parceiro, pk=pk)
     return render(request, 'parceiros/detalhe_parceiro.html', {
         'parceiro': parceiro,
@@ -59,7 +59,7 @@ def detalhe_parceiro(request, pk):
 
 @login_required
 def criar_parceiro(request):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_parceiros(request.user)
     form = ParceiroForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         parceiro = form.save()
@@ -73,7 +73,7 @@ def criar_parceiro(request):
 
 @login_required
 def editar_parceiro(request, pk):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_parceiros(request.user)
     parceiro = get_object_or_404(Parceiro, pk=pk)
     form = ParceiroForm(request.POST or None, instance=parceiro)
     if request.method == 'POST' and form.is_valid():
@@ -90,7 +90,7 @@ def editar_parceiro(request, pk):
 @login_required
 @require_POST
 def alternar_ativo_parceiro(request, pk):
-    _exigir_admin(request.user)
+    _exigir_gerenciar_parceiros(request.user)
     parceiro = get_object_or_404(Parceiro, pk=pk)
     parceiro.ativo = not parceiro.ativo
     parceiro.save(update_fields=['ativo', 'atualizado_em'])

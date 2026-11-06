@@ -39,6 +39,12 @@ def texto_pdf(conteudo):
     return texto.replace('\\\\', '\\').replace('\\(', '(').replace('\\)', ')')
 
 
+def texto_visivel_pdf(conteudo):
+    """Extrai apenas os textos desenhados (operadores Tj), sem comandos PDF."""
+    texto = texto_pdf(conteudo).replace('\x97', '—')
+    return ''.join(re.findall(r'\((.*?)\)\s*Tj', texto, re.S))
+
+
 def texto_docx(conteudo):
     with ZipFile(BytesIO(conteudo)) as pacote:
         return '\n'.join(
@@ -110,6 +116,13 @@ class RelatoriosTests(TestCase):
         self.assertNotContains(response, 'Todos os pacientes')
 
         self.client.force_login(self.admin)
+        response = self.client.get(reverse('relatorios_prontuarios'))
+        queryset = response.context['form'].fields['paciente'].queryset
+        self.assertIn(self.paciente, queryset)
+        self.assertIn(self.outro, queryset)
+        self.assertNotIn(self.sem_registros, queryset)
+
+        self.client.force_login(self.recepcao)
         response = self.client.get(reverse('relatorios_prontuarios'))
         queryset = response.context['form'].fields['paciente'].queryset
         self.assertIn(self.paciente, queryset)
@@ -243,10 +256,49 @@ class RelatoriosTests(TestCase):
         self.assertNotContains(pagina, 'ODT')
         self.assertNotContains(pagina, 'value="csv"')
 
-    def test_recepcao_recebe_403(self):
+    def test_recepcao_gera_relatorios(self):
         self.client.force_login(self.recepcao)
-        self.assertEqual(self.client.get(reverse('relatorios_prontuarios'), self.params()).status_code, 403)
-        self.assertEqual(self.client.post(reverse('relatorios_prontuarios'), self.params()).status_code, 403)
+        for metodo in [self.client.get, self.client.post]:
+            resposta = metodo(reverse('relatorios_prontuarios'), self.params())
+            self.assertEqual(resposta.status_code, 200)
+            self.assertTrue(resposta.content.startswith(b'%PDF'))
+            self.assertIn('attachment;', resposta['Content-Disposition'])
+
+    def test_pdf_separa_cada_consulta_com_cabecalho(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('relatorios_prontuarios'), self.params())
+        texto = texto_visivel_pdf(response.content)
+        self.assertEqual(texto.count('Consulta —'), 3)
+        for valor in [
+            'Consulta — 01/01/2026',
+            'Consulta — 02/01/2026',
+            'Consulta — 03/01/2026',
+            'Paciente: Paciente Relatorio',
+            'Profissional: prof1_rel',
+            'Profissional: prof2_rel',
+            'Profissional: prof3_rel',
+        ]:
+            self.assertIn(valor, texto)
+
+    def test_docx_separa_cada_consulta_com_cabecalho(self):
+        from docx import Document
+
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('relatorios_prontuarios'), self.params(formato='docx'))
+        documento = Document(BytesIO(response.content))
+        textos = [paragrafo.text for paragrafo in documento.paragraphs]
+        self.assertEqual(sum('Consulta —' in texto for texto in textos), 3)
+        for valor in [
+            'Consulta — 01/01/2026',
+            'Consulta — 02/01/2026',
+            'Consulta — 03/01/2026',
+        ]:
+            self.assertIn(valor, textos)
+        for profissional in ['prof1_rel', 'prof2_rel', 'prof3_rel']:
+            self.assertTrue(any(
+                'Paciente: Paciente Relatorio' in texto and f'Profissional: {profissional}' in texto
+                for texto in textos
+            ))
 
     def test_periodo_invertido_invalido(self):
         self.client.force_login(self.admin)
