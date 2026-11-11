@@ -97,8 +97,6 @@ class AuditoriaTests(TestCase):
         self.assertFalse(model_admin.has_change_permission(None))
         self.assertFalse(model_admin.has_delete_permission(None))
 
-    def test_historico_nao_aparece_para_quem_nao_tem_acesso_clinico(self):
+    def test_historico_nao_aparece_para_profissional_sem_vinculo(self):
         self.client.force_login(self.fora)
         self.assertEqual(self.client.get(reverse('detalhe_prontuario', args=[self.registro.pk])).status_code, 404)
-        self.client.force_login(self.recepcao)
-        self.assertEqual(self.client.get(reverse('detalhe_prontuario', args=[self.registro.pk])).status_code, 403)

@@ -198,16 +198,16 @@ class AcompanhamentoTests(TestCase):
         self.assertEqual(outra.decidido_por, self.recepcao)
         self.assertFalse(self.paciente.profissionais.filter(pk=self.colega.pk).exists())
 
-    def test_menu_da_recepcao_mostra_apenas_as_novas_permissoes(self):
+    def test_menu_da_recepcao_mostra_permissoes_de_leitura_e_gestao(self):
         self.client.force_login(self.recepcao)
         resposta = self.client.get(reverse('dashboard'))
         for nome in [
             'criar_paciente', 'solicitacoes_vinculo', 'relatorios_prontuarios',
-            'lista_parceiros', 'dashboard_financeiro',
+            'lista_prontuarios', 'lista_parceiros', 'dashboard_financeiro',
         ]:
             self.assertContains(resposta, reverse(nome))
         html = resposta.content.decode()
-        for caminho in ['/prontuarios/', '/usuarios/', '/auditoria/']:
+        for caminho in ['/usuarios/', '/auditoria/']:
             self.assertNotIn(f'href="{caminho}"', html)
 
     def test_master_aprova_solicitacao(self):

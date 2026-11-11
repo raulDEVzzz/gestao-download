@@ -52,7 +52,7 @@
                     </a>
                 </li>
                 {% endif %}
-                {% if user.is_admin or user.is_profissional %}
+                {% if pode_ler_prontuarios %}
                 <li class="nav-section">Prontuários</li>
                 <li class="nav-item">
                     <a href="{% url 'lista_prontuarios' %}" class="nav-link {% if 'prontuario' in request.resolver_match.url_name and request.resolver_match.url_name != 'relatorios_prontuarios' %}active{% endif %}">

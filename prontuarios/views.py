@@ -11,7 +11,11 @@ from django.views.decorators.http import require_POST
 from .models import AnexoProntuario, Prontuario, VersaoProntuario
 from .auditoria import registrar_versao, retrato
 from .forms import AnexoProntuarioForm, ProntuarioForm
-from pacientes.permissoes import exigir_acesso_clinico, pacientes_visiveis
+from pacientes.permissoes import (
+    exigir_escrita_prontuarios,
+    exigir_leitura_prontuarios,
+    pacientes_visiveis,
+)
 from pacientes.busca import pks_com_texto_normalizado
 from auditoria.models import LogAuditoria
 from auditoria.services import registrar as registrar_log
@@ -54,13 +58,17 @@ def _campos_alterados(versao):
 
 
 def prontuarios_visiveis(user):
-    exigir_acesso_clinico(user)
+    """Prontuários dos pacientes visíveis ao usuário.
+
+    Aplica somente o escopo por paciente. A autorização deve ser feita pelo
+    chamador com exigir_leitura_prontuarios() ou exigir_escrita_prontuarios().
+    """
     return Prontuario.objects.filter(paciente__in=pacientes_visiveis(user))
 
 
 @login_required
 def criar_prontuario(request, paciente_pk):
-    exigir_acesso_clinico(request.user)
+    exigir_escrita_prontuarios(request.user)
     if not request.user.is_profissional():
         raise PermissionDenied('Apenas profissionais de saúde podem criar registros clínicos.')
     paciente = get_object_or_404(pacientes_visiveis(request.user), pk=paciente_pk)
@@ -99,6 +107,7 @@ def criar_prontuario(request, paciente_pk):
 
 @login_required
 def detalhe_prontuario(request, pk):
+    exigir_leitura_prontuarios(request.user)
     prontuario = get_object_or_404(prontuarios_visiveis(request.user).select_related('paciente', 'profissional'), pk=pk)
     registrar_log(
         request,
@@ -120,6 +129,7 @@ def detalhe_prontuario(request, pk):
 @login_required
 @require_POST
 def upload_anexo(request, pk):
+    exigir_escrita_prontuarios(request.user)
     prontuario = get_object_or_404(prontuarios_visiveis(request.user), pk=pk)
     form = AnexoProntuarioForm(request.POST, request.FILES)
     if not form.is_valid():
@@ -168,6 +178,7 @@ def upload_anexo(request, pk):
 
 @login_required
 def baixar_anexo(request, pk, anexo_pk):
+    exigir_leitura_prontuarios(request.user)
     prontuario = get_object_or_404(prontuarios_visiveis(request.user), pk=pk)
     anexo = get_object_or_404(AnexoProntuario, prontuario=prontuario, pk=anexo_pk, ativo=True)
     if not anexo.arquivo.storage.exists(anexo.arquivo.name):
@@ -193,6 +204,7 @@ def baixar_anexo(request, pk, anexo_pk):
 @login_required
 @require_POST
 def remover_anexo(request, pk, anexo_pk):
+    exigir_escrita_prontuarios(request.user)
     prontuario = get_object_or_404(prontuarios_visiveis(request.user), pk=pk)
     anexo = get_object_or_404(AnexoProntuario, prontuario=prontuario, pk=anexo_pk, ativo=True)
     if not (request.user == anexo.enviado_por or request.user.is_admin()):
@@ -229,6 +241,7 @@ def remover_anexo(request, pk, anexo_pk):
 
 @login_required
 def editar_prontuario(request, pk):
+    exigir_escrita_prontuarios(request.user)
     prontuario = get_object_or_404(prontuarios_visiveis(request.user), pk=pk)
 
     # Apenas o profissional que criou ou admin pode editar
@@ -274,7 +287,8 @@ def editar_prontuario(request, pk):
 
 @login_required
 def lista_prontuarios(request):
-    """Lista os registros próprios do profissional; administradores veem todos."""
+    """Lista os registros visíveis ao usuário, respeitando o escopo por paciente."""
+    exigir_leitura_prontuarios(request.user)
     prontuarios = prontuarios_visiveis(request.user).select_related('paciente', 'profissional').order_by('-data_consulta', '-data_criacao', '-pk')
 
     profissional_id = ''

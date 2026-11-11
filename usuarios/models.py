@@ -87,6 +87,8 @@ class Usuario(AbstractUser):
         return self.is_admin() or self.is_recepcionista()
 
     def pode_gerar_relatorios(self):
+        # Política intencional: a recepção pode ver conteúdo clínico em
+        # relatórios, mas não pode criar, editar ou excluir prontuários.
         return self.is_admin() or self.is_profissional() or self.is_recepcionista()
 
 

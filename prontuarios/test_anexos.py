@@ -152,8 +152,9 @@ class AnexosTests(TestCase):
     def test_recepcao_recebe_403(self):
         self.client.force_login(self.recepcao)
         self.assertEqual(self.enviar(pdf_valido()).status_code, 403)
-        self.assertEqual(self.client.get(reverse('baixar_anexo', args=[self.registro.pk, 1])).status_code, 403)
         self.assertEqual(self.client.post(reverse('remover_anexo', args=[self.registro.pk, 1])).status_code, 403)
+        # O download pela recepção é permitido e está coberto em
+        # test_permissoes_recepcao.PermissoesRecepcaoTests.
         self.assertEqual(AnexoProntuario.objects.count(), 0)
 
     def test_admin_pode_enviar_baixar_e_remover(self):

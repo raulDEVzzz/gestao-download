@@ -14,10 +14,12 @@
         <h1>Registro Clínico</h1>
     </div>
     <div class="d-flex gap-2">
+        {% if pode_escrever_prontuarios %}
         {% if request.user == prontuario.profissional or request.user.is_admin %}
         <a href="{% url 'editar_prontuario' prontuario.pk %}" class="btn btn-outline-primary">
             <i class="bi bi-pencil me-1"></i> Editar
         </a>
+        {% endif %}
         {% endif %}
         <a href="{% url 'detalhe_paciente' prontuario.paciente.pk %}" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Voltar
@@ -131,6 +133,7 @@
                                 <a href="{% url 'baixar_anexo' prontuario.pk anexo.pk %}" class="btn btn-sm btn-outline-secondary" title="Baixar">
                                     <i class="bi bi-download"></i>
                                 </a>
+                                {% if pode_escrever_prontuarios %}
                                 {% if anexo.enviado_por == request.user or request.user.is_admin %}
                                 <form method="post" action="{% url 'remover_anexo' prontuario.pk anexo.pk %}" class="d-flex align-items-center gap-2">
                                     {% csrf_token %}
@@ -140,6 +143,7 @@
                                     </button>
                                 </form>
                                 {% endif %}
+                                {% endif %}
                             </div>
                         </div>
                     </li>
@@ -148,6 +152,7 @@
                 {% else %}
                 <p class="text-muted">Nenhum anexo ativo.</p>
                 {% endif %}
+                {% if pode_escrever_prontuarios %}
                 <form method="post" action="{% url 'upload_anexo' prontuario.pk %}" enctype="multipart/form-data">
                     {% csrf_token %}
                     <div class="row g-2 align-items-end">
@@ -160,6 +165,7 @@
                         </div>
                     </div>
                 </form>
+                {% endif %}
             </div>
         </div>
 

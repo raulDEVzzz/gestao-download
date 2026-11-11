@@ -98,6 +98,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'pacientes.context_processors.totais_menu',
+                'prontuarios.context_processors.permissoes_prontuarios',
             ],
         },
     },

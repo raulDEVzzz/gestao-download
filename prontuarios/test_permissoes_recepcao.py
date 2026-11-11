@@ -58,27 +58,60 @@ class PermissoesRecepcaoTests(TestCase):
     def test_recepcao_recebe_403_nas_rotas_de_prontuario(self):
         self.client.force_login(self.recepcao)
         rotas = [
-            ('criar_prontuario', {'paciente_pk': self.paciente.pk}),
-            ('editar_prontuario', {'pk': self.registro.pk}),
-            ('detalhe_prontuario', {'pk': self.registro.pk}),
-            ('lista_prontuarios', {}),
-            ('baixar_anexo', {'pk': self.registro.pk, 'anexo_pk': self.anexo.pk}),
+            ('criar_prontuario', {'paciente_pk': self.paciente.pk},
+             {'get': 403, 'post': 403}),
+            ('editar_prontuario', {'pk': self.registro.pk},
+             {'get': 403, 'post': 403}),
+            # Upload e remoção são POST-only: GET responde 405 antes do guard.
+            ('upload_anexo', {'pk': self.registro.pk},
+             {'get': 405, 'post': 403}),
+            ('remover_anexo', {'pk': self.registro.pk, 'anexo_pk': self.anexo.pk},
+             {'get': 405, 'post': 403}),
         ]
 
-        for nome, kwargs in rotas:
-            metodos = [self.client.get]
-            if nome in {'criar_prontuario', 'editar_prontuario'}:
-                metodos.append(self.client.post)
-
-            for metodo in metodos:
-                with self.subTest(rota=nome, metodo=metodo.__name__):
-                    resposta = metodo(reverse(nome, kwargs=kwargs))
-                    self.assertEqual(resposta.status_code, 403)
+        for nome, kwargs, esperados in rotas:
+            for metodo, esperado in esperados.items():
+                with self.subTest(rota=nome, metodo=metodo):
+                    resposta = getattr(self.client, metodo)(
+                        reverse(nome, kwargs=kwargs),
+                    )
+                    self.assertEqual(resposta.status_code, esperado)
 
         self.assertEqual(Prontuario.objects.count(), 1)
         self.assertTrue(AnexoProntuario.objects.filter(pk=self.anexo.pk).exists())
 
+    def test_recepcao_le_prontuario_lista_e_baixa_anexo(self):
+        self.client.force_login(self.recepcao)
+
+        resposta = self.client.get(
+            reverse('detalhe_prontuario', args=[self.registro.pk]),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'EVOLUCAO_SIGILOSA')
+        self.assertNotContains(resposta, reverse('editar_prontuario', args=[self.registro.pk]))
+        self.assertNotContains(resposta, reverse('upload_anexo', args=[self.registro.pk]))
+        self.assertNotContains(
+            resposta,
+            reverse('remover_anexo', args=[self.registro.pk, self.anexo.pk]),
+        )
+
+        resposta = self.client.get(reverse('lista_prontuarios'))
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, self.paciente.nome)
+
+        resposta = self.client.get(
+            reverse('baixar_anexo', args=[self.registro.pk, self.anexo.pk]),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(b''.join(resposta.streaming_content), CONTEUDO_PDF)
+
     def test_recepcao_ve_detalhe_administrativo_sem_conteudo_clinico(self):
+        """O cadastro do paciente continua administrativo para a recepção.
+
+        A política libera a leitura do prontuário em detalhe_prontuario,
+        lista_prontuarios e baixar_anexo; o resumo clínico embutido no
+        cadastro do paciente permanece restrito a admin/profissional.
+        """
         self.client.force_login(self.recepcao)
         resposta = self.client.get(
             reverse('detalhe_paciente', args=[self.paciente.pk]),
@@ -86,7 +119,14 @@ class PermissoesRecepcaoTests(TestCase):
         self.assertEqual(resposta.status_code, 200)
         self.assertNotContains(resposta, 'EVOLUCAO_SIGILOSA')
 
-    def test_recepcao_gera_pdf_e_docx_e_registra_auditoria(self):
+    def test_recepcao_ve_conteudo_clinico_em_relatorio_por_politica_intencional(self):
+        """Política intencional: a recepção pode ver conteúdo clínico em relatórios.
+
+        A recepção continua sem permissão para criar, editar ou excluir
+        prontuários e anexos. Os 403 das rotas de escrita são cobertos por
+        test_recepcao_recebe_403_nas_rotas_de_prontuario e por
+        AnexosTests.test_recepcao_recebe_403.
+        """
         self.client.force_login(self.recepcao)
 
         for formato, assinatura in [('pdf', b'%PDF'), ('docx', b'PK')]:

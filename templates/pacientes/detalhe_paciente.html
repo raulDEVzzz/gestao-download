@@ -30,7 +30,7 @@
             {% csrf_token %}<button type="submit" class="btn btn-success">Reativar paciente</button>
         </form>
         {% endif %}
-        {% if pode_ver_clinico and paciente.ativo and request.user.is_profissional %}
+        {% if pode_escrever_prontuarios and paciente.ativo and request.user.is_profissional %}
         <a href="{% url 'criar_prontuario' paciente.pk %}" class="btn btn-primary">
             <i class="bi bi-file-plus me-1"></i> Novo Registro
         </a>
@@ -162,7 +162,7 @@
         <div class="card">
             <div class="card-header d-flex align-items-center justify-content-between">
                 <span><i class="bi bi-file-medical me-2"></i>Histórico de Registros Clínicos</span>
-                {% if paciente.ativo and request.user.is_profissional %}
+                {% if pode_escrever_prontuarios and paciente.ativo and request.user.is_profissional %}
                 <a href="{% url 'criar_prontuario' paciente.pk %}" class="btn btn-sm btn-primary">
                     <i class="bi bi-plus me-1"></i> Novo Registro
                 </a>
@@ -193,7 +193,7 @@
                 <div class="text-center py-5 text-muted">
                     <i class="bi bi-file-x fs-1"></i>
                     <p class="mt-2">Nenhum registro clínico ainda.</p>
-                    {% if paciente.ativo and request.user.is_profissional %}
+                    {% if pode_escrever_prontuarios and paciente.ativo and request.user.is_profissional %}
                     <a href="{% url 'criar_prontuario' paciente.pk %}" class="btn btn-primary btn-sm">
                         Criar primeiro registro
                     </a>

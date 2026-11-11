@@ -23,9 +23,13 @@ class PermissoesTests(TestCase):
     def rotas(self):
         return [('detalhe_prontuario', {'pk': self.registro.pk}), ('editar_prontuario', {'pk': self.registro.pk}), ('criar_prontuario', {'paciente_pk': self.paciente.pk})]
 
-    def test_recepcao_bloqueada_em_get_e_post(self):
+    def test_recepcao_bloqueada_na_escrita_e_sem_conteudo_clinico_no_cadastro(self):
         self.client.force_login(self.recepcao)
-        for nome, kwargs in self.rotas() + [('lista_prontuarios', {})]:
+        rotas_escrita = [
+            ('editar_prontuario', {'pk': self.registro.pk}),
+            ('criar_prontuario', {'paciente_pk': self.paciente.pk}),
+        ]
+        for nome, kwargs in rotas_escrita:
             for method in [self.client.get, self.client.post]:
                 self.assertEqual(method(reverse(nome, kwargs=kwargs), self.dados_registro()).status_code, 403)
         self.assertEqual(Prontuario.objects.count(), 1)
