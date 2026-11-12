@@ -1,6 +1,10 @@
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.urls import reverse
 
+from auditoria.models import LogAuditoria
+from auditoria.services import FalhaAuditoriaObrigatoria
 from usuarios.models import Usuario
 
 from .forms import ParceiroForm
@@ -187,3 +191,200 @@ class ParceiroDocumentoTests(TestCase):
         form = ParceiroForm(data=dados_parceiro(documento='52998224725'))
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data['documento'], '529.982.247-25')
+
+
+class AuditoriaParceiroTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(username='admin_aud_parceiro', perfil='admin')
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def assert_log(self, acao, detalhes):
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, acao)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertIsNone(log.paciente)
+        self.assertEqual(log.detalhes, detalhes)
+        return log
+
+    def test_criacao_registra_autor_e_alvo(self):
+        resposta = self.client.post(
+            reverse('criar_parceiro'), dados_parceiro(nome='Parceiro Auditado'),
+        )
+        parceiro = Parceiro.objects.get(nome='Parceiro Auditado')
+        self.assertRedirects(resposta, reverse('detalhe_parceiro', args=[parceiro.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_PARCEIRO_CRIADO,
+            {
+                'alvo_id': parceiro.pk,
+                'alvo_nome': 'Parceiro Auditado',
+                'tipo': 'empresa',
+                'ativo': True,
+            },
+        )
+
+    def test_edicao_registra_campos_alterados_de_todos_os_grupos(self):
+        parceiro = Parceiro.objects.create(**dados_parceiro())
+        resposta = self.client.post(
+            reverse('editar_parceiro', args=[parceiro.pk]),
+            dados_parceiro(
+                nome='Parceiro Editado',
+                tipo='instituto',
+                documento='52998224725',
+                contato_responsavel='João Novo',
+                telefone='(43) 99999-8888',
+                email='novo@example.com',
+                endereco='Nova rua, 200',
+                site='https://novo.example.com',
+                como_ajudou='Novo apoio.',
+                observacoes='Nova observação.',
+            ),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_parceiro', args=[parceiro.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_PARCEIRO_EDITADO,
+            {
+                'alvo_id': parceiro.pk,
+                'alvo_nome': 'Parceiro Editado',
+                'tipo': 'instituto',
+                'ativo': True,
+                'campos_alterados': {
+                    'nome': {'anterior': 'Parceiro Teste', 'novo': 'Parceiro Editado'},
+                    'tipo': {'anterior': 'empresa', 'novo': 'instituto'},
+                    'documento': {
+                        'anterior': '11.222.333/0001-81',
+                        'novo': '529.982.247-25',
+                    },
+                    'contato_responsavel': {
+                        'anterior': 'Maria Contato',
+                        'novo': 'João Novo',
+                    },
+                    'telefone': {
+                        'anterior': '(43) 3333-4444',
+                        'novo': '(43) 99999-8888',
+                    },
+                    'email': {
+                        'anterior': 'parceiro@example.com',
+                        'novo': 'novo@example.com',
+                    },
+                    'endereco': {
+                        'anterior': 'Rua Central, 100',
+                        'novo': 'Nova rua, 200',
+                    },
+                    'site': {
+                        'anterior': 'https://parceiro.example.com',
+                        'novo': 'https://novo.example.com',
+                    },
+                    'como_ajudou': {
+                        'anterior': 'Doações e apoio às oficinas.',
+                        'novo': 'Novo apoio.',
+                    },
+                    'observacoes': {
+                        'anterior': 'Observação interna.',
+                        'novo': 'Nova observação.',
+                    },
+                },
+            },
+        )
+
+    def test_edicao_sem_mudancas_registra_campos_alterados_vazio(self):
+        parceiro = Parceiro.objects.create(**dados_parceiro())
+        resposta = self.client.post(
+            reverse('editar_parceiro', args=[parceiro.pk]), dados_parceiro(),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_parceiro', args=[parceiro.pk]))
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PARCEIRO_EDITADO)
+        self.assertEqual(log.detalhes['campos_alterados'], {})
+
+    def test_desativacao_registra_motivo_normalizado(self):
+        parceiro = Parceiro.objects.create(**dados_parceiro())
+        resposta = self.client.post(
+            reverse('alternar_ativo_parceiro', args=[parceiro.pk]),
+            {'motivo': '  Encerramento   do contrato  '},
+        )
+        self.assertRedirects(resposta, reverse('detalhe_parceiro', args=[parceiro.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_PARCEIRO_DESATIVADO,
+            {
+                'alvo_id': parceiro.pk,
+                'alvo_nome': 'Parceiro Teste',
+                'tipo': 'empresa',
+                'ativo': False,
+                'ativo_anterior': True,
+                'motivo': 'Encerramento do contrato',
+            },
+        )
+
+    def test_reativacao_registra_evento_proprio(self):
+        parceiro = Parceiro.objects.create(**dados_parceiro())
+        parceiro.ativo = False
+        parceiro.save(update_fields=['ativo'])
+        resposta = self.client.post(
+            reverse('alternar_ativo_parceiro', args=[parceiro.pk]),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_parceiro', args=[parceiro.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_PARCEIRO_REATIVADO,
+            {
+                'alvo_id': parceiro.pk,
+                'alvo_nome': 'Parceiro Teste',
+                'tipo': 'empresa',
+                'ativo': True,
+                'ativo_anterior': False,
+            },
+        )
+
+    def test_falha_de_auditoria_reverte_criacao(self):
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('criar_parceiro'),
+                        dados_parceiro(nome='Parceiro Rollback'),
+                    )
+        self.assertFalse(Parceiro.objects.filter(nome='Parceiro Rollback').exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_edicao(self):
+        parceiro = Parceiro.objects.create(**dados_parceiro())
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('editar_parceiro', args=[parceiro.pk]),
+                        dados_parceiro(nome='Parceiro Editado'),
+                    )
+        parceiro.refresh_from_db()
+        self.assertEqual(parceiro.nome, 'Parceiro Teste')
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_desativacao(self):
+        parceiro = Parceiro.objects.create(**dados_parceiro())
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('alternar_ativo_parceiro', args=[parceiro.pk]),
+                        {'motivo': 'Motivo do rollback'},
+                    )
+        parceiro.refresh_from_db()
+        self.assertTrue(parceiro.ativo)
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_reativacao(self):
+        parceiro = Parceiro.objects.create(**dados_parceiro())
+        parceiro.ativo = False
+        parceiro.save(update_fields=['ativo'])
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('alternar_ativo_parceiro', args=[parceiro.pk]),
+                    )
+        parceiro.refresh_from_db()
+        self.assertFalse(parceiro.ativo)
+        self.assertFalse(LogAuditoria.objects.exists())

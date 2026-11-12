@@ -67,6 +67,7 @@ def _titulo_consulta(registro):
 def _campos_registro(registro):
     return [
         ('Tipo', registro.get_tipo_consulta_display()),
+        ('Queixa principal', registro.queixa_principal),
         ('Evolução', registro.evolucao),
         ('Evolução física', registro.evolucao_fisica),
         ('Evolução cognitiva', registro.evolucao_cognitiva),
@@ -192,7 +193,7 @@ def gerar_pdf(paciente, registros, usuario):
     if not registros:
         elementos.append(Paragraph('Nenhum registro encontrado para os filtros selecionados.', corpo))
     for registro in registros:
-        bloco = [
+        cabecalho = [
             HRFlowable(
                 width='100%', thickness=0.8, color=colors.HexColor('#9fb3c8'),
                 spaceBefore=9, spaceAfter=7,
@@ -205,11 +206,19 @@ def gerar_pdf(paciente, registros, usuario):
                 identificacao_consulta,
             ),
         ]
+        campos = []
         for rotulo, valor in _campos_registro(registro):
             if valor:
                 texto = escape(str(valor)).replace('\n', '<br/>')
-                bloco.append(Paragraph(f'<b>{escape(rotulo)}:</b> {texto}', corpo))
-        elementos.append(KeepTogether(bloco))
+                campos.append(Paragraph(f'<b>{escape(rotulo)}:</b> {texto}', corpo))
+        if campos:
+            # Somente o cabeçalho e o primeiro campo (curto, "Tipo") ficam juntos.
+            # Os demais parágrafos precisam fluir entre páginas; envolvê-los em
+            # KeepTogether faz o ReportLab levantar LayoutError quando um único
+            # texto de evolução é maior que a área útil da página.
+            cabecalho.append(campos.pop(0))
+        elementos.append(KeepTogether(cabecalho))
+        elementos.extend(campos)
 
     buffer = BytesIO()
     agora = timezone.localtime()

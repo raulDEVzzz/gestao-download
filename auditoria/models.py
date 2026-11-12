@@ -37,6 +37,10 @@ class LogAuditoria(models.Model):
     ACAO_DESPESA_REGISTRADA = 'despesa_registrada'
     ACAO_DESPESA_EDITADA = 'despesa_editada'
     ACAO_DESPESA_CANCELADA = 'despesa_cancelada'
+    ACAO_PARCEIRO_CRIADO = 'parceiro_criado'
+    ACAO_PARCEIRO_EDITADO = 'parceiro_editado'
+    ACAO_PARCEIRO_DESATIVADO = 'parceiro_desativado'
+    ACAO_PARCEIRO_REATIVADO = 'parceiro_reativado'
     ACAO_CHOICES = [
         (ACAO_PRONTUARIO_VISUALIZADO, 'Prontuário visualizado'),
         (ACAO_PRONTUARIO_CRIADO, 'Prontuário criado'),
@@ -70,6 +74,10 @@ class LogAuditoria(models.Model):
         (ACAO_DESPESA_REGISTRADA, 'Despesa registrada'),
         (ACAO_DESPESA_EDITADA, 'Despesa editada'),
         (ACAO_DESPESA_CANCELADA, 'Despesa cancelada'),
+        (ACAO_PARCEIRO_CRIADO, 'Parceiro criado'),
+        (ACAO_PARCEIRO_EDITADO, 'Parceiro editado'),
+        (ACAO_PARCEIRO_DESATIVADO, 'Parceiro desativado'),
+        (ACAO_PARCEIRO_REATIVADO, 'Parceiro reativado'),
     ]
 
     usuario = models.ForeignKey(

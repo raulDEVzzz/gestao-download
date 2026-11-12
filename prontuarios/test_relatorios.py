@@ -1,6 +1,7 @@
 import base64
 import re
 import zlib
+from datetime import date
 from io import BytesIO
 from zipfile import ZipFile
 
@@ -83,8 +84,8 @@ class RelatoriosTests(TestCase):
         cls.outro.profissionais.add(cls.prof3)
         cls.registro1 = Prontuario.objects.create(
             paciente=cls.paciente, profissional=cls.prof1, data_consulta='2026-01-01',
-            evolucao='TEXTO_PROF1', conduta='CONDUTA1', observacoes='OBS1',
-            proxima_consulta='2026-02-01',
+            queixa_principal='QUEIXA1', evolucao='TEXTO_PROF1', conduta='CONDUTA1',
+            observacoes='OBS1', proxima_consulta='2026-02-01',
         )
         cls.registro2 = Prontuario.objects.create(
             paciente=cls.paciente, profissional=cls.prof2, data_consulta='2026-01-02',
@@ -196,6 +197,40 @@ class RelatoriosTests(TestCase):
         self.assertIn('1 de 1', texto)
         self.assertLess(texto.index('TEXTO_PROF1'), texto.index('TEXTO_PROF2'))
         self.assertLess(texto.index('TEXTO_PROF2'), texto.index('TEXTO_PROF3'))
+
+    def test_pdf_e_docx_incluem_queixa_principal(self):
+        self.client.force_login(self.admin)
+        for formato in ['pdf', 'docx']:
+            response = self.client.get(reverse('relatorios_prontuarios'), self.params(formato=formato))
+            self.assertEqual(response.status_code, 200)
+            texto = texto_pdf(response.content) if formato == 'pdf' else texto_docx(response.content)
+            self.assertIn('Queixa principal', texto)
+            self.assertIn('QUEIXA1', texto)
+
+    def test_pdf_com_evolucao_maior_que_uma_pagina_nao_levanta_layout_error(self):
+        from .relatorios import gerar_pdf
+
+        paciente = Paciente.objects.create(
+            nome='Paciente Evolucao Longa', data_nascimento=date(2010, 1, 1), sexo='M',
+        )
+        paciente.profissionais.add(self.prof1)
+        evolucao = '\n'.join(
+            f'LINHA_{numero:03d} Evolução clínica extensa para testar a quebra de página.'
+            for numero in range(1, 201)
+        )
+        registro = Prontuario.objects.create(
+            paciente=paciente, profissional=self.prof1, data_consulta=date(2026, 3, 1),
+            queixa_principal='QUEIXA_LONGA', evolucao=evolucao,
+        )
+
+        conteudo = gerar_pdf(paciente, [registro], self.admin)
+
+        self.assertTrue(conteudo.startswith(b'%PDF'))
+        texto = texto_pdf(conteudo)
+        self.assertIn('QUEIXA_LONGA', texto)
+        self.assertIn('LINHA_001', texto)
+        self.assertIn('LINHA_200', texto)
+        self.assertGreaterEqual(texto.count('Documento confidencial'), 2)
 
     def test_docx_cabecalho_entidade_logo_e_rodape(self):
         self.client.force_login(self.admin)

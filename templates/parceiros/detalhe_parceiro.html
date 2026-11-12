@@ -24,9 +24,12 @@
         <a href="{% url 'editar_parceiro' parceiro.pk %}" class="btn btn-outline-primary">
             <i class="bi bi-pencil me-1"></i> Editar
         </a>
-        <form method="post" action="{% url 'alternar_ativo_parceiro' parceiro.pk %}">
+        <form method="post" action="{% url 'alternar_ativo_parceiro' parceiro.pk %}" class="d-flex gap-2">
             {% csrf_token %}
             {% if parceiro.ativo %}
+            <input type="text" name="motivo" maxlength="500" class="form-control"
+                   style="max-width: 15rem;" placeholder="Motivo da desativação (opcional)"
+                   aria-label="Motivo da desativação">
             <button type="submit" class="btn btn-outline-danger">
                 <i class="bi bi-pause-circle me-1"></i> Desativar
             </button>
