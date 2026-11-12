@@ -18,6 +18,11 @@ class LogAuditoria(models.Model):
     ACAO_LOGIN_SUCESSO = 'login_sucesso'
     ACAO_LOGIN_FALHA = 'login_falha'
     ACAO_LOGOUT = 'logout'
+    ACAO_USUARIO_SENHA_REDEFINIDA = 'usuario_senha_redefinida'
+    ACAO_USUARIO_CRIADO = 'usuario_criado'
+    ACAO_USUARIO_EDITADO = 'usuario_editado'
+    ACAO_USUARIO_DESATIVADO = 'usuario_desativado'
+    ACAO_USUARIO_REATIVADO = 'usuario_reativado'
     ACAO_CHOICES = [
         (ACAO_PRONTUARIO_VISUALIZADO, 'Prontuário visualizado'),
         (ACAO_PRONTUARIO_CRIADO, 'Prontuário criado'),
@@ -32,6 +37,11 @@ class LogAuditoria(models.Model):
         (ACAO_LOGIN_SUCESSO, 'Login com sucesso'),
         (ACAO_LOGIN_FALHA, 'Falha de login'),
         (ACAO_LOGOUT, 'Logout'),
+        (ACAO_USUARIO_SENHA_REDEFINIDA, 'Senha de usuário redefinida'),
+        (ACAO_USUARIO_CRIADO, 'Usuário criado'),
+        (ACAO_USUARIO_EDITADO, 'Usuário editado'),
+        (ACAO_USUARIO_DESATIVADO, 'Usuário desativado'),
+        (ACAO_USUARIO_REATIVADO, 'Usuário reativado'),
     ]
 
     usuario = models.ForeignKey(

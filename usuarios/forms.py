@@ -55,10 +55,27 @@ class UsuarioCriacaoForm(UserCreationForm):
             raise forms.ValidationError('Informe o telefone.')
         return telefone
 
-    def __init__(self, *args, **kwargs):
+    def clean_perfil(self):
+        perfil = self.cleaned_data.get('perfil')
+        if perfil == 'master' and not self._solicitante_pode_master():
+            raise forms.ValidationError(
+                'Apenas usuários master podem criar contas com perfil master.'
+            )
+        return perfil
+
+    def _solicitante_pode_master(self):
+        return bool(self.solicitante and self.solicitante.is_master())
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.solicitante = user
         super().__init__(*args, **kwargs)
         self.fields['password1'].widget.attrs['class'] = 'form-control'
         self.fields['password2'].widget.attrs['class'] = 'form-control'
+        if not self._solicitante_pode_master():
+            self.fields['perfil'].choices = [
+                opcao for opcao in self.fields['perfil'].choices
+                if opcao[0] != 'master'
+            ]
 
     def save(self, commit=True):
         usuario = super().save(commit=commit)
@@ -126,6 +143,14 @@ class UsuarioEdicaoForm(UserChangeForm):
     def __init__(self, *args, user=None, **kwargs):
         self.solicitante = user
         super().__init__(*args, **kwargs)
+        if not self._solicitante_pode_master():
+            self.fields['perfil'].choices = [
+                opcao for opcao in self.fields['perfil'].choices
+                if opcao[0] != 'master'
+            ]
+
+    def _solicitante_pode_master(self):
+        return bool(self.solicitante and self.solicitante.is_master())
 
     def clean_telefone(self):
         telefone = normalizar_telefone(self.cleaned_data.get('telefone'))
@@ -133,8 +158,21 @@ class UsuarioEdicaoForm(UserChangeForm):
             raise forms.ValidationError('Informe o telefone.')
         return telefone
 
+    def clean_perfil(self):
+        perfil = self.cleaned_data.get('perfil')
+        if perfil == 'master' and not self._solicitante_pode_master():
+            raise forms.ValidationError(
+                'Apenas usuários master podem conceder o perfil master.'
+            )
+        return perfil
+
     def clean(self):
         dados = super().clean()
+        if (self.instance.pk and self.instance.is_master() and
+                not self._solicitante_pode_master()):
+            raise forms.ValidationError(
+                'Apenas usuários master podem editar contas master ou superusuário.'
+            )
         perfil = dados.get('perfil')
         ativo = dados.get('ativo')
         if perfil is not None and ativo is not None:

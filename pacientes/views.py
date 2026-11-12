@@ -169,19 +169,21 @@ def adicionar_meu_paciente(request, pk):
     if paciente.profissionais.filter(pk=request.user.pk).exists():
         messages.info(request, 'Este paciente já está entre os seus acompanhamentos.')
     else:
-        solicitacao, criada = SolicitacaoVinculo.objects.get_or_create(
-            paciente=paciente,
-            profissional=request.user,
-            status=SolicitacaoVinculo.PENDENTE,
-        )
-        if criada:
-            registrar_log(
-                request,
-                LogAuditoria.ACAO_VINCULO_SOLICITADO,
-                usuario=request.user,
+        with transaction.atomic():
+            solicitacao, criada = SolicitacaoVinculo.objects.get_or_create(
                 paciente=paciente,
-                detalhes={'solicitacao_id': solicitacao.pk, 'profissional_id': request.user.pk},
+                profissional=request.user,
+                status=SolicitacaoVinculo.PENDENTE,
             )
+            if criada:
+                registrar_log(
+                    request,
+                    LogAuditoria.ACAO_VINCULO_SOLICITADO,
+                    usuario=request.user,
+                    paciente=paciente,
+                    detalhes={'solicitacao_id': solicitacao.pk, 'profissional_id': request.user.pk},
+                )
+        if criada:
             messages.success(request, 'Solicitação enviada. Aguarde a aprovação administrativa.')
         else:
             messages.info(request, 'Sua solicitação já está aguardando aprovação administrativa.')
@@ -228,13 +230,13 @@ def decidir_solicitacao_vinculo(request, pk, decisao):
         solicitacao.decidido_em = timezone.now()
         solicitacao.save(update_fields=['status', 'decidido_por', 'decidido_em'])
 
-    registrar_log(
-        request,
-        LogAuditoria.ACAO_VINCULO_APROVADO if decisao == 'aprovar' else LogAuditoria.ACAO_VINCULO_RECUSADO,
-        usuario=request.user,
-        paciente=solicitacao.paciente,
-        detalhes={'solicitacao_id': solicitacao.pk, 'profissional_id': solicitacao.profissional_id},
-    )
+        registrar_log(
+            request,
+            LogAuditoria.ACAO_VINCULO_APROVADO if decisao == 'aprovar' else LogAuditoria.ACAO_VINCULO_RECUSADO,
+            usuario=request.user,
+            paciente=solicitacao.paciente,
+            detalhes={'solicitacao_id': solicitacao.pk, 'profissional_id': solicitacao.profissional_id},
+        )
     messages.success(request, mensagem)
     return redirect('solicitacoes_vinculo')
 

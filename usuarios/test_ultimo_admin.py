@@ -75,7 +75,7 @@ class UltimoAdministradorFormTests(TestCase):
     def test_perfil_master_conta_como_administrador(self):
         Usuario.objects.filter(pk=self.outro_admin.pk).update(ativo=False)
         form = UsuarioEdicaoForm(
-            data=self.dados(self.admin, perfil='master'), instance=self.admin, user=self.admin,
+            data=self.dados(self.admin, perfil='master'), instance=self.admin, user=self.outro_admin,
         )
         self.assertTrue(form.is_valid(), form.errors)
 

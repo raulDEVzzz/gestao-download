@@ -115,6 +115,7 @@ def detalhe_prontuario(request, pk):
         usuario=request.user,
         paciente=prontuario.paciente,
         detalhes={'prontuario_id': prontuario.pk},
+        obrigatorio=False,
     )
     versoes = prontuario.versoes.select_related('alterado_por')
     return render(request, 'prontuarios/detalhe_prontuario.html', {
@@ -189,6 +190,7 @@ def baixar_anexo(request, pk, anexo_pk):
         usuario=request.user,
         paciente=prontuario.paciente,
         detalhes={'prontuario_id': prontuario.pk, 'anexo_id': anexo.pk},
+        obrigatorio=False,
     )
     resposta = FileResponse(
         anexo.arquivo.open('rb'),

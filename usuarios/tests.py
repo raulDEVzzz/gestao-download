@@ -1,5 +1,6 @@
 from datetime import timedelta
 from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.admin.sites import AdminSite
 from django.core.management import call_command
@@ -9,8 +10,10 @@ from django.utils import timezone
 
 from .admin import TentativaAcessoAdmin, UsuarioAdmin
 from . import seguranca
-from .forms import UsuarioCriacaoForm
+from .forms import UsuarioCriacaoForm, UsuarioEdicaoForm
 from .models import TentativaAcesso, Usuario
+from auditoria.models import LogAuditoria
+from auditoria.services import FalhaAuditoriaObrigatoria
 
 
 class UsuarioTelefoneTests(TestCase):
@@ -163,6 +166,675 @@ class SenhaTests(TestCase):
         self.assertIn('deve_trocar_senha', UsuarioAdmin.list_display)
         campos = [campo for _, opcoes in UsuarioAdmin.fieldsets for campo in opcoes['fields']]
         self.assertIn('deve_trocar_senha', campos)
+
+
+class RedefinirSenhaPermissoesTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_comum', password='SenhaAdmin2026!', perfil='admin',
+            telefone='43999999999',
+        )
+        cls.master = Usuario.objects.create_user(
+            username='master_conta', password='SenhaMaster2026!', perfil='master',
+            telefone='43999999999',
+        )
+        cls.outro_master = Usuario.objects.create_user(
+            username='outro_master', password='SenhaOutro2026!', perfil='master',
+            telefone='43999999999',
+        )
+        cls.superusuario = Usuario.objects.create_superuser(
+            username='super_conta', password='SenhaSuper2026!', perfil='admin',
+            telefone='43999999999',
+        )
+        cls.comum = Usuario.objects.create_user(
+            username='comum_conta', password='SenhaComum2026!', perfil='recepcionista',
+            telefone='43999999999',
+        )
+
+    def dados_reset(self, senha='TempSenha2026!'):
+        return {'nova_senha': senha, 'confirmacao': senha}
+
+    def test_admin_nao_reseta_senha_de_master(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(
+            self.client.get(reverse('redefinir_senha', args=[self.master.pk])).status_code,
+            403,
+        )
+        resposta = self.client.post(
+            reverse('redefinir_senha', args=[self.master.pk]), self.dados_reset(),
+        )
+        self.assertEqual(resposta.status_code, 403)
+        self.master.refresh_from_db()
+        self.assertTrue(self.master.check_password('SenhaMaster2026!'))
+        self.assertFalse(self.master.deve_trocar_senha)
+        self.assertFalse(
+            LogAuditoria.objects.filter(acao=LogAuditoria.ACAO_USUARIO_SENHA_REDEFINIDA).exists()
+        )
+
+    def test_admin_nao_reseta_senha_de_superusuario(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('redefinir_senha', args=[self.superusuario.pk]), self.dados_reset(),
+        )
+        self.assertEqual(resposta.status_code, 403)
+        self.superusuario.refresh_from_db()
+        self.assertTrue(self.superusuario.check_password('SenhaSuper2026!'))
+        self.assertFalse(self.superusuario.deve_trocar_senha)
+        self.assertFalse(
+            LogAuditoria.objects.filter(acao=LogAuditoria.ACAO_USUARIO_SENHA_REDEFINIDA).exists()
+        )
+
+    def test_master_reseta_senha_de_master_e_audita(self):
+        self.client.force_login(self.master)
+        resposta = self.client.post(
+            reverse('redefinir_senha', args=[self.outro_master.pk]), self.dados_reset(),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.outro_master.refresh_from_db()
+        self.assertTrue(self.outro_master.check_password('TempSenha2026!'))
+        self.assertTrue(self.outro_master.deve_trocar_senha)
+        log = LogAuditoria.objects.get(acao=LogAuditoria.ACAO_USUARIO_SENHA_REDEFINIDA)
+        self.assertEqual(log.usuario, self.master)
+        self.assertEqual(log.detalhes['alvo_id'], self.outro_master.pk)
+        self.assertEqual(log.detalhes['alvo_username'], 'outro_master')
+        self.assertEqual(log.detalhes['alvo_perfil'], 'master')
+        self.assertFalse(log.detalhes['alvo_superuser'])
+        self.assertNotIn('TempSenha2026!', str(log.detalhes))
+
+    def test_master_reseta_senha_de_superusuario(self):
+        self.client.force_login(self.master)
+        resposta = self.client.post(
+            reverse('redefinir_senha', args=[self.superusuario.pk]), self.dados_reset(),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.superusuario.refresh_from_db()
+        self.assertTrue(self.superusuario.check_password('TempSenha2026!'))
+        log = LogAuditoria.objects.get(acao=LogAuditoria.ACAO_USUARIO_SENHA_REDEFINIDA)
+        self.assertEqual(log.usuario, self.master)
+        self.assertTrue(log.detalhes['alvo_superuser'])
+
+    def test_admin_continua_resetando_conta_comum_e_audita(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('redefinir_senha', args=[self.comum.pk]), self.dados_reset(),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.comum.refresh_from_db()
+        self.assertTrue(self.comum.check_password('TempSenha2026!'))
+        self.assertTrue(self.comum.deve_trocar_senha)
+        log = LogAuditoria.objects.get(acao=LogAuditoria.ACAO_USUARIO_SENHA_REDEFINIDA)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(log.detalhes['alvo_username'], 'comum_conta')
+        self.assertNotIn('TempSenha2026!', str(log.detalhes))
+
+    def test_lista_oculta_reset_de_master_para_admin(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('lista_usuarios'))
+        self.assertNotContains(resposta, reverse('redefinir_senha', args=[self.master.pk]))
+        self.assertNotContains(resposta, reverse('redefinir_senha', args=[self.superusuario.pk]))
+        self.assertContains(resposta, reverse('redefinir_senha', args=[self.comum.pk]))
+
+    def test_falha_na_auditoria_reverte_reset_de_senha(self):
+        self.client.force_login(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('redefinir_senha', args=[self.comum.pk]),
+                        self.dados_reset(),
+                    )
+        self.comum.refresh_from_db()
+        self.assertTrue(self.comum.check_password('SenhaComum2026!'))
+        self.assertFalse(self.comum.deve_trocar_senha)
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_lista_exibe_reset_de_master_para_master(self):
+        self.client.force_login(self.master)
+        resposta = self.client.get(reverse('lista_usuarios'))
+        self.assertContains(resposta, reverse('redefinir_senha', args=[self.outro_master.pk]))
+        self.assertContains(resposta, reverse('redefinir_senha', args=[self.superusuario.pk]))
+
+
+class GestaoUsuariosPermissoesTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_gestao', password='SenhaAdmin2026!', perfil='admin',
+            first_name='Admin', last_name='Comum', telefone='43999999999',
+        )
+        cls.master = Usuario.objects.create_user(
+            username='master_gestao', password='SenhaMaster2026!', perfil='master',
+            first_name='Master', last_name='Principal', telefone='43999999999',
+        )
+        cls.superusuario = Usuario.objects.create_superuser(
+            username='super_gestao', password='SenhaSuper2026!', perfil='admin',
+            first_name='Super', last_name='Usuario', telefone='43999999999',
+        )
+        cls.comum = Usuario.objects.create_user(
+            username='comum_gestao', password='SenhaComum2026!', perfil='recepcionista',
+            first_name='Comum', last_name='Usuario', telefone='43999999999',
+        )
+        cls.outro_comum = Usuario.objects.create_user(
+            username='outro_comum_gestao', password='SenhaOutro2026!', perfil='profissional',
+            first_name='Outro', last_name='Comum', telefone='43999999999',
+        )
+
+    def dados_criacao(self, **extras):
+        dados = {
+            'username': 'novo_gestao',
+            'first_name': 'Novo',
+            'last_name': 'Usuario',
+            'email': 'novo@example.com',
+            'perfil': 'recepcionista',
+            'especialidade': '',
+            'registro_profissional': '',
+            'telefone': '43999999999',
+            'password1': 'SenhaForte2026!',
+            'password2': 'SenhaForte2026!',
+        }
+        dados.update(extras)
+        return dados
+
+    def dados_edicao(self, usuario, **extras):
+        dados = {
+            'username': usuario.username,
+            'first_name': usuario.first_name or 'Nome',
+            'last_name': usuario.last_name or 'Sobrenome',
+            'email': usuario.email or '',
+            'perfil': usuario.perfil,
+            'especialidade': usuario.especialidade or '',
+            'registro_profissional': usuario.registro_profissional or '',
+            'telefone': usuario.telefone or '43999999999',
+            'ativo': 'on' if usuario.ativo else '',
+        }
+        dados.update(extras)
+        return dados
+
+    def test_admin_nao_cria_usuario_master(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('criar_usuario'),
+            self.dados_criacao(perfil='master', username='master_criado_admin'),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn('perfil', resposta.context['form'].errors)
+        self.assertFalse(Usuario.objects.filter(username='master_criado_admin').exists())
+
+    def test_admin_nao_promove_usuario_comum_a_master(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.comum.pk]),
+            self.dados_edicao(self.comum, perfil='master'),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn('perfil', resposta.context['form'].errors)
+        self.comum.refresh_from_db()
+        self.assertEqual(self.comum.perfil, 'recepcionista')
+
+    def test_admin_nao_promove_a_si_mesmo_a_master(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.admin.pk]),
+            self.dados_edicao(self.admin, perfil='master'),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn('perfil', resposta.context['form'].errors)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.perfil, 'admin')
+
+    def test_admin_nao_edita_master_existente(self):
+        self.client.force_login(self.admin)
+        url = reverse('editar_usuario', args=[self.master.pk])
+        self.assertEqual(self.client.get(url).status_code, 403)
+        resposta = self.client.post(
+            url,
+            self.dados_edicao(self.master, first_name='Alterado', perfil='recepcionista'),
+        )
+        self.assertEqual(resposta.status_code, 403)
+        self.master.refresh_from_db()
+        self.assertEqual(self.master.first_name, 'Master')
+        self.assertEqual(self.master.perfil, 'master')
+
+    def test_admin_nao_edita_superusuario(self):
+        self.client.force_login(self.admin)
+        url = reverse('editar_usuario', args=[self.superusuario.pk])
+        self.assertEqual(self.client.get(url).status_code, 403)
+        resposta = self.client.post(
+            url,
+            self.dados_edicao(self.superusuario, first_name='Alterado'),
+        )
+        self.assertEqual(resposta.status_code, 403)
+        self.superusuario.refresh_from_db()
+        self.assertEqual(self.superusuario.first_name, 'Super')
+        self.assertTrue(self.superusuario.is_superuser)
+
+    def test_formulario_edicao_bloqueia_admin_em_master(self):
+        form = UsuarioEdicaoForm(
+            data=self.dados_edicao(self.master),
+            instance=self.master,
+            user=self.admin,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn('Apenas usuários master', str(form.errors))
+
+    def test_master_cria_usuario_master(self):
+        self.client.force_login(self.master)
+        resposta = self.client.post(
+            reverse('criar_usuario'),
+            self.dados_criacao(perfil='master', username='master_criado_master'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        usuario = Usuario.objects.get(username='master_criado_master')
+        self.assertEqual(usuario.perfil, 'master')
+        self.assertTrue(usuario.deve_trocar_senha)
+
+    def test_master_promove_usuario_comum_a_master(self):
+        self.client.force_login(self.master)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.comum.pk]),
+            self.dados_edicao(self.comum, perfil='master'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.comum.refresh_from_db()
+        self.assertEqual(self.comum.perfil, 'master')
+
+    def test_master_edita_master_e_superusuario(self):
+        self.client.force_login(self.master)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.master.pk]),
+            self.dados_edicao(self.master, first_name='Master Editado'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.master.refresh_from_db()
+        self.assertEqual(self.master.first_name, 'Master Editado')
+
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.superusuario.pk]),
+            self.dados_edicao(self.superusuario, first_name='Super Editado'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.superusuario.refresh_from_db()
+        self.assertEqual(self.superusuario.first_name, 'Super Editado')
+
+    def test_admin_cria_e_edita_usuario_comum(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('criar_usuario'),
+            self.dados_criacao(username='comum_criado_admin'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        criado = Usuario.objects.get(username='comum_criado_admin')
+        self.assertEqual(criado.perfil, 'recepcionista')
+
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.comum.pk]),
+            self.dados_edicao(self.comum, first_name='Comum Editado'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.comum.refresh_from_db()
+        self.assertEqual(self.comum.first_name, 'Comum Editado')
+
+    def test_admin_pode_alterar_perfil_entre_nao_master(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.comum.pk]),
+            self.dados_edicao(self.comum, perfil='profissional'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.comum.refresh_from_db()
+        self.assertEqual(self.comum.perfil, 'profissional')
+
+    def test_admin_nao_injeta_is_superuser_na_criacao(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('criar_usuario'),
+            self.dados_criacao(
+                username='comum_injetado', is_superuser='on', is_staff='on',
+            ),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        criado = Usuario.objects.get(username='comum_injetado')
+        self.assertFalse(criado.is_superuser)
+        self.assertFalse(criado.is_staff)
+        self.assertEqual(criado.perfil, 'recepcionista')
+
+    def test_admin_nao_injeta_is_superuser_na_edicao(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.comum.pk]),
+            self.dados_edicao(self.comum, is_superuser='on', is_staff='on'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.comum.refresh_from_db()
+        self.assertFalse(self.comum.is_superuser)
+        self.assertFalse(self.comum.is_staff)
+        self.assertEqual(self.comum.perfil, 'recepcionista')
+
+    def test_lista_oculta_edicao_de_master_para_admin(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('lista_usuarios'))
+        self.assertNotContains(resposta, reverse('editar_usuario', args=[self.master.pk]))
+        self.assertNotContains(resposta, reverse('editar_usuario', args=[self.superusuario.pk]))
+        self.assertContains(resposta, reverse('editar_usuario', args=[self.comum.pk]))
+
+    def test_lista_exibe_edicao_de_master_para_master(self):
+        self.client.force_login(self.master)
+        resposta = self.client.get(reverse('lista_usuarios'))
+        self.assertContains(resposta, reverse('editar_usuario', args=[self.master.pk]))
+        self.assertContains(resposta, reverse('editar_usuario', args=[self.superusuario.pk]))
+
+    def test_formulario_criacao_oculta_master_para_admin(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('criar_usuario'))
+        choices = dict(resposta.context['form'].fields['perfil'].choices)
+        self.assertNotIn('master', choices)
+
+    def test_formulario_edicao_oculta_master_para_admin(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('editar_usuario', args=[self.comum.pk]))
+        choices = dict(resposta.context['form'].fields['perfil'].choices)
+        self.assertNotIn('master', choices)
+
+    def test_formulario_edicao_exibe_master_para_master(self):
+        self.client.force_login(self.master)
+        resposta = self.client.get(reverse('editar_usuario', args=[self.comum.pk]))
+        choices = dict(resposta.context['form'].fields['perfil'].choices)
+        self.assertIn('master', choices)
+
+
+class AuditoriaGestaoUsuariosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_auditoria_usuarios', password='SenhaAdmin2026!', perfil='admin',
+            first_name='Admin', last_name='Auditoria', email='admin.aud@example.com',
+            telefone='(43) 99999-9999',
+        )
+        cls.master = Usuario.objects.create_user(
+            username='master_auditoria_usuarios', password='SenhaMaster2026!', perfil='master',
+            first_name='Master', last_name='Auditoria', email='master.aud@example.com',
+            telefone='(43) 99999-9999',
+        )
+        cls.comum = Usuario.objects.create_user(
+            username='comum_auditoria_usuarios', password='SenhaComum2026!', perfil='recepcionista',
+            first_name='Comum', last_name='Auditoria', email='comum.aud@example.com',
+            telefone='(43) 99999-9999',
+        )
+        cls.inativo = Usuario.objects.create_user(
+            username='inativo_auditoria_usuarios', password='SenhaInativo2026!', perfil='profissional',
+            first_name='Inativo', last_name='Auditoria', email='inativo.aud@example.com',
+            telefone='(43) 99999-9999', ativo=False,
+        )
+        cls.superusuario = Usuario.objects.create_superuser(
+            username='super_auditoria_usuarios', password='SenhaSuper2026!', perfil='admin',
+            first_name='Super', last_name='Auditoria', email='super.aud@example.com',
+            telefone='(43) 99999-9999',
+        )
+
+    def dados_criacao(self, **extras):
+        dados = {
+            'username': 'novo_auditoria',
+            'first_name': 'Novo',
+            'last_name': 'Auditoria',
+            'email': 'novo.aud@example.com',
+            'perfil': 'recepcionista',
+            'especialidade': '',
+            'registro_profissional': '',
+            'telefone': '(43) 99999-9999',
+            'password1': 'SenhaNova2026!',
+            'password2': 'SenhaNova2026!',
+        }
+        dados.update(extras)
+        return dados
+
+    def dados_edicao(self, usuario, **extras):
+        dados = {
+            'username': usuario.username,
+            'first_name': usuario.first_name,
+            'last_name': usuario.last_name,
+            'email': usuario.email,
+            'perfil': usuario.perfil,
+            'especialidade': usuario.especialidade or '',
+            'registro_profissional': usuario.registro_profissional or '',
+            'telefone': usuario.telefone or '(43) 99999-9999',
+            'ativo': 'on' if usuario.ativo else '',
+        }
+        dados.update(extras)
+        return dados
+
+    def test_criacao_registra_autor_alvo_acao_e_data(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(reverse('criar_usuario'), self.dados_criacao())
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        criado = Usuario.objects.get(username='novo_auditoria')
+
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_USUARIO_CRIADO)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertIsNotNone(log.criado_em)
+        self.assertEqual(log.detalhes['alvo_id'], criado.pk)
+        self.assertEqual(log.detalhes['alvo_username'], 'novo_auditoria')
+        self.assertEqual(log.detalhes['alvo_perfil'], 'recepcionista')
+        self.assertFalse(log.detalhes['alvo_superuser'])
+        self.assertTrue(log.detalhes['alvo_ativo'])
+
+    def test_edicao_registra_campos_com_valores_anterior_e_novo(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.comum.pk]),
+            self.dados_edicao(
+                self.comum, first_name='Comum Editado', email='editado.aud@example.com',
+                perfil='profissional',
+            ),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.comum.refresh_from_db()
+
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_USUARIO_EDITADO)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(log.detalhes['alvo_id'], self.comum.pk)
+        self.assertEqual(log.detalhes['alvo_username'], 'comum_auditoria_usuarios')
+        campos = log.detalhes['campos_alterados']
+        self.assertEqual(set(campos), {'first_name', 'email', 'perfil'})
+        self.assertEqual(campos['first_name'], {'anterior': 'Comum', 'novo': 'Comum Editado'})
+        self.assertEqual(
+            campos['email'],
+            {'anterior': 'comum.aud@example.com', 'novo': 'editado.aud@example.com'},
+        )
+        self.assertEqual(campos['perfil'], {'anterior': 'recepcionista', 'novo': 'profissional'})
+
+    def test_edicao_sem_mudancas_registra_um_unico_evento(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.comum.pk]),
+            self.dados_edicao(self.comum),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_USUARIO_EDITADO)
+        self.assertEqual(log.detalhes['campos_alterados'], {})
+
+    def test_desativacao_registra_evento_proprio_e_situacao(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.comum.pk]),
+            self.dados_edicao(self.comum, ativo=''),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.comum.refresh_from_db()
+        self.assertFalse(self.comum.ativo)
+
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_USUARIO_DESATIVADO)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(
+            log.detalhes['campos_alterados']['ativo'],
+            {'anterior': True, 'novo': False},
+        )
+        self.assertEqual(log.detalhes['situacao'], {'anterior': 'ativo', 'novo': 'inativo'})
+        self.assertFalse(
+            LogAuditoria.objects.filter(acao=LogAuditoria.ACAO_USUARIO_EDITADO).exists()
+        )
+
+    def test_reativacao_registra_evento_proprio_e_situacao(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.inativo.pk]),
+            self.dados_edicao(self.inativo, ativo='on'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        self.inativo.refresh_from_db()
+        self.assertTrue(self.inativo.ativo)
+
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_USUARIO_REATIVADO)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(
+            log.detalhes['campos_alterados']['ativo'],
+            {'anterior': False, 'novo': True},
+        )
+        self.assertEqual(log.detalhes['situacao'], {'anterior': 'inativo', 'novo': 'ativo'})
+        self.assertFalse(
+            LogAuditoria.objects.filter(acao=LogAuditoria.ACAO_USUARIO_EDITADO).exists()
+        )
+
+    def test_eventos_nao_armazenam_senhas_hashes_ou_tokens(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('criar_usuario'), self.dados_criacao())
+        criado = Usuario.objects.get(username='novo_auditoria')
+        hash_criacao = criado.password
+        self.client.post(
+            reverse('editar_usuario', args=[criado.pk]),
+            self.dados_edicao(criado, first_name='Nome Alterado'),
+        )
+        self.client.post(
+            reverse('redefinir_senha', args=[criado.pk]),
+            {'nova_senha': 'TempSenha2026!', 'confirmacao': 'TempSenha2026!'},
+        )
+        criado.refresh_from_db()
+
+        self.assertEqual(LogAuditoria.objects.count(), 3)
+        for log in LogAuditoria.objects.all():
+            detalhes = str(log.detalhes)
+            self.assertNotIn('SenhaNova2026!', detalhes)
+            self.assertNotIn('TempSenha2026!', detalhes)
+            self.assertNotIn(hash_criacao, detalhes)
+            self.assertNotIn(criado.password, detalhes)
+            self.assertNotIn('password', detalhes.lower())
+            self.assertNotIn('senha', detalhes.lower())
+            self.assertNotIn('token', detalhes.lower())
+
+    def test_falha_na_auditoria_reverte_criacao_de_usuario(self):
+        self.client.force_login(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(reverse('criar_usuario'), self.dados_criacao())
+        self.assertFalse(Usuario.objects.filter(username='novo_auditoria').exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_na_auditoria_reverte_edicao_de_usuario(self):
+        self.client.force_login(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('editar_usuario', args=[self.comum.pk]),
+                        self.dados_edicao(self.comum, first_name='Nao Persistir'),
+                    )
+        self.comum.refresh_from_db()
+        self.assertEqual(self.comum.first_name, 'Comum')
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_criacao_de_master_negada_nao_gera_auditoria(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('criar_usuario'),
+            self.dados_criacao(perfil='master', username='master_tentativa'),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn('perfil', resposta.context['form'].errors)
+        self.assertFalse(Usuario.objects.filter(username='master_tentativa').exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_edicao_negada_de_master_e_superusuario_nao_gera_auditoria(self):
+        self.client.force_login(self.admin)
+        for alvo in (self.master, self.superusuario):
+            with self.subTest(alvo=alvo.username):
+                url = reverse('editar_usuario', args=[alvo.pk])
+                self.assertEqual(self.client.get(url).status_code, 403)
+                resposta = self.client.post(
+                    url, self.dados_edicao(alvo, first_name='Tentativa'),
+                )
+                self.assertEqual(resposta.status_code, 403)
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_usuario_sem_permissao_nao_gera_auditoria(self):
+        self.client.force_login(self.comum)
+        resposta = self.client.post(reverse('criar_usuario'), self.dados_criacao())
+        self.assertRedirects(resposta, reverse('dashboard'))
+        resposta = self.client.post(
+            reverse('editar_usuario', args=[self.inativo.pk]),
+            self.dados_edicao(self.inativo, first_name='Tentativa'),
+        )
+        self.assertRedirects(resposta, reverse('dashboard'))
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_master_cria_master_e_auditoria_registra_autor_e_alvo(self):
+        self.client.force_login(self.master)
+        resposta = self.client.post(
+            reverse('criar_usuario'),
+            self.dados_criacao(username='master_criado_auditoria', perfil='master'),
+        )
+        self.assertRedirects(resposta, reverse('lista_usuarios'))
+        criado = Usuario.objects.get(username='master_criado_auditoria')
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_USUARIO_CRIADO)
+        self.assertEqual(log.usuario, self.master)
+        self.assertEqual(log.detalhes['alvo_id'], criado.pk)
+        self.assertEqual(log.detalhes['alvo_perfil'], 'master')
+
+    def test_reset_de_senha_continua_gerando_exatamente_um_evento_u01(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('criar_usuario'), self.dados_criacao())
+        criado = Usuario.objects.get(username='novo_auditoria')
+        self.client.post(
+            reverse('editar_usuario', args=[criado.pk]),
+            self.dados_edicao(criado, first_name='Nome Alterado'),
+        )
+        self.client.post(
+            reverse('redefinir_senha', args=[criado.pk]),
+            {'nova_senha': 'TempSenha2026!', 'confirmacao': 'TempSenha2026!'},
+        )
+
+        logs_reset = LogAuditoria.objects.filter(
+            acao=LogAuditoria.ACAO_USUARIO_SENHA_REDEFINIDA,
+        )
+        self.assertEqual(logs_reset.count(), 1)
+        log = logs_reset.get()
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(log.detalhes['alvo_id'], criado.pk)
+        self.assertEqual(log.detalhes['alvo_username'], 'novo_auditoria')
+        self.assertNotIn('TempSenha2026!', str(log.detalhes))
+        self.assertEqual(
+            LogAuditoria.objects.filter(
+                acao=LogAuditoria.ACAO_USUARIO_CRIADO,
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            LogAuditoria.objects.filter(
+                acao=LogAuditoria.ACAO_USUARIO_EDITADO,
+            ).count(),
+            1,
+        )
 
 
 class ForcaBrutaTests(TestCase):

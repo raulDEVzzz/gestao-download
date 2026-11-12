@@ -5,6 +5,7 @@ from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.utils import timezone
 from .models import Usuario
 from .forms import LoginForm, UsuarioCriacaoForm, UsuarioEdicaoForm, RedefinirSenhaForm
@@ -13,7 +14,38 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from core import acesso
 from auditoria.models import LogAuditoria
-from auditoria.services import registrar as registrar_log
+from auditoria.services import FalhaAuditoriaObrigatoria, registrar as registrar_log
+
+
+CAMPOS_AUDITADOS_USUARIO = (
+    'username', 'first_name', 'last_name', 'email', 'perfil',
+    'especialidade', 'registro_profissional', 'telefone', 'ativo',
+)
+
+
+def _dados_auditaveis_usuario(usuario):
+    return {campo: getattr(usuario, campo) for campo in CAMPOS_AUDITADOS_USUARIO}
+
+
+def _campos_alterados_usuario(antes, depois):
+    return {
+        campo: {'anterior': antes[campo], 'novo': depois[campo]}
+        for campo in CAMPOS_AUDITADOS_USUARIO
+        if antes[campo] != depois[campo]
+    }
+
+
+def _registrar_auditoria_usuario(request, acao, usuario, detalhes=None):
+    dados = {
+        'alvo_id': usuario.pk,
+        'alvo_username': usuario.username,
+        'alvo_perfil': usuario.perfil,
+        'alvo_superuser': usuario.is_superuser,
+        'alvo_ativo': usuario.ativo,
+    }
+    if detalhes:
+        dados.update(detalhes)
+    registrar_log(request, acao, usuario=request.user, detalhes=dados)
 
 
 def _registrar_falha_login(request, username):
@@ -23,6 +55,7 @@ def _registrar_falha_login(request, username):
         LogAuditoria.ACAO_LOGIN_FALHA,
         usuario=usuario,
         detalhes={'username': seguranca.identificador_usuario(username)},
+        obrigatorio=False,
     )
 
 
@@ -47,7 +80,9 @@ def login_view(request):
             if user.ativo:
                 seguranca.registrar_sucesso(user)
                 login(request, user)
-                registrar_log(request, LogAuditoria.ACAO_LOGIN_SUCESSO, usuario=user)
+                registrar_log(
+                    request, LogAuditoria.ACAO_LOGIN_SUCESSO, usuario=user, obrigatorio=False,
+                )
                 if user.deve_trocar_senha:
                     messages.info(request, 'Altere sua senha provisória para continuar.')
                     return redirect('alterar_senha')
@@ -87,11 +122,27 @@ def redefinir_senha(request, pk):
     if not request.user.is_admin():
         raise PermissionDenied('Apenas administradores podem redefinir senhas.')
     usuario = get_object_or_404(Usuario, pk=pk)
+    if usuario.is_master() and not request.user.is_master():
+        raise PermissionDenied(
+            'Apenas usuários master podem redefinir a senha de contas master ou superusuário.'
+        )
     form = RedefinirSenhaForm(request.POST or None, usuario=usuario)
     if request.method == 'POST' and form.is_valid():
-        usuario.set_password(form.cleaned_data['nova_senha'])
-        usuario.deve_trocar_senha = True
-        usuario.save(update_fields=['password', 'deve_trocar_senha'])
+        with transaction.atomic():
+            usuario.set_password(form.cleaned_data['nova_senha'])
+            usuario.deve_trocar_senha = True
+            usuario.save(update_fields=['password', 'deve_trocar_senha'])
+            registrar_log(
+                request,
+                LogAuditoria.ACAO_USUARIO_SENHA_REDEFINIDA,
+                usuario=request.user,
+                detalhes={
+                    'alvo_id': usuario.pk,
+                    'alvo_username': usuario.username,
+                    'alvo_perfil': usuario.perfil,
+                    'alvo_superuser': usuario.is_superuser,
+                },
+            )
         messages.success(request, f'Senha temporária definida para "{usuario.nome_completo}".')
         return redirect('lista_usuarios')
     return render(request, 'usuarios/redefinir_senha.html', {'form': form, 'usuario': usuario})
@@ -110,7 +161,9 @@ def acesso_restrito(request):
 @require_POST
 def logout_view(request):
     if request.user.is_authenticated:
-        registrar_log(request, LogAuditoria.ACAO_LOGOUT, usuario=request.user)
+        registrar_log(
+            request, LogAuditoria.ACAO_LOGOUT, usuario=request.user, obrigatorio=False,
+        )
     logout(request)
     messages.info(request, 'Você saiu do sistema.')
     return redirect('login')
@@ -134,12 +187,18 @@ def criar_usuario(request):
         messages.error(request, 'Acesso restrito a administradores.')
         return redirect('dashboard')
 
-    form = UsuarioCriacaoForm(request.POST or None)
+    form = UsuarioCriacaoForm(request.POST or None, user=request.user)
     if request.method == 'POST' and form.is_valid():
         try:
-            usuario = form.save()
+            with transaction.atomic():
+                usuario = form.save()
+                _registrar_auditoria_usuario(
+                    request, LogAuditoria.ACAO_USUARIO_CRIADO, usuario,
+                )
             messages.success(request, f'Usuário "{usuario.nome_completo}" criado com sucesso!')
             return redirect('lista_usuarios')
+        except FalhaAuditoriaObrigatoria:
+            raise
         except Exception as e:
             form.add_error('username', 'Erro ao salvar usuário. Verifique se o nome de usuário já existe.')
 
@@ -153,9 +212,30 @@ def editar_usuario(request, pk):
         return redirect('dashboard')
 
     usuario = get_object_or_404(Usuario, pk=pk)
+    if usuario.is_master() and not request.user.is_master():
+        raise PermissionDenied(
+            'Apenas usuários master podem editar contas master ou superusuário.'
+        )
     form = UsuarioEdicaoForm(request.POST or None, instance=usuario, user=request.user)
     if request.method == 'POST' and form.is_valid():
-        form.save()
+        with transaction.atomic():
+            antes = _dados_auditaveis_usuario(Usuario.objects.get(pk=usuario.pk))
+            form.save()
+            depois = _dados_auditaveis_usuario(usuario)
+            detalhes = {
+                'campos_alterados': _campos_alterados_usuario(antes, depois),
+            }
+            if antes['ativo'] != depois['ativo']:
+                if depois['ativo']:
+                    acao = LogAuditoria.ACAO_USUARIO_REATIVADO
+                    situacao = {'anterior': 'inativo', 'novo': 'ativo'}
+                else:
+                    acao = LogAuditoria.ACAO_USUARIO_DESATIVADO
+                    situacao = {'anterior': 'ativo', 'novo': 'inativo'}
+                detalhes['situacao'] = situacao
+            else:
+                acao = LogAuditoria.ACAO_USUARIO_EDITADO
+            _registrar_auditoria_usuario(request, acao, usuario, detalhes)
         messages.success(request, f'Usuário "{usuario.nome_completo}" atualizado com sucesso!')
         return redirect('lista_usuarios')
 

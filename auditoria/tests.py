@@ -17,6 +17,7 @@ from prontuarios.models import AnexoProntuario, Prontuario, VersaoProntuario
 from usuarios.models import Usuario
 
 from .models import LogAuditoria
+from .services import FalhaAuditoriaObrigatoria, registrar
 
 IP = '10.20.30.40'
 SENHA = 'SenhaAuditoria2026!'
@@ -55,6 +56,48 @@ class AuditoriaBaseTests(TestCase):
         return LogAuditoria.objects.get()
 
 
+class FalhaRegistroAuditoriaTests(AuditoriaBaseTests):
+    def test_falha_obrigatoria_propaga_e_registra_erro_sem_detalhes_sensiveis(self):
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR') as logs:
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    registrar(
+                        None,
+                        LogAuditoria.ACAO_PRONTUARIO_CRIADO,
+                        usuario=self.profissional,
+                        paciente=self.paciente,
+                        detalhes={'conteudo_sensivel': 'NAO_DEVE_APARECER'},
+                    )
+        self.assertFalse(LogAuditoria.objects.exists())
+        texto = '\n'.join(logs.output)
+        self.assertIn('prontuario_criado', texto)
+        self.assertIn(str(self.profissional.pk), texto)
+        self.assertIn(str(self.paciente.pk), texto)
+        self.assertIn('obrigatorio=True', texto)
+        self.assertNotIn('NAO_DEVE_APARECER', texto)
+
+    def test_falha_opcional_retorna_none_e_registra_erro(self):
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR') as logs:
+                resultado = registrar(
+                    None,
+                    LogAuditoria.ACAO_LOGIN_FALHA,
+                    usuario=self.profissional,
+                    obrigatorio=False,
+                )
+        self.assertIsNone(resultado)
+        self.assertFalse(LogAuditoria.objects.exists())
+        self.assertIn('obrigatorio=False', '\n'.join(logs.output))
+
+    def test_registro_bem_sucedido_continua_funcionando(self):
+        log = registrar(
+            None, LogAuditoria.ACAO_LOGIN_SUCESSO, usuario=self.profissional,
+        )
+        self.assertIsNotNone(log)
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        self.assertEqual(log.acao, LogAuditoria.ACAO_LOGIN_SUCESSO)
+
+
 class ProntuarioAuditoriaTests(AuditoriaBaseTests):
     def setUp(self):
         from prontuarios.models import Prontuario
@@ -80,10 +123,11 @@ class ProntuarioAuditoriaTests(AuditoriaBaseTests):
     def test_falha_ao_gravar_log_nao_quebra_a_visualizacao(self):
         self.client.force_login(self.profissional)
         with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
-            with self.assertLogs('auditoria.services', level='WARNING'):
+            with self.assertLogs('auditoria.services', level='ERROR') as logs:
                 resposta = self.get(reverse('detalhe_prontuario', args=[self.prontuario.pk]))
         self.assertEqual(resposta.status_code, 200)
         self.assertFalse(LogAuditoria.objects.exists())
+        self.assertIn('prontuario_visualizado', '\n'.join(logs.output))
 
 
 class RelatorioAuditoriaTests(AuditoriaBaseTests):
@@ -239,29 +283,29 @@ class EscritaProntuarioAuditoriaTests(AuditoriaBaseTests):
         self.assertRedirects(resposta, reverse('detalhe_prontuario', args=[self.prontuario.pk]), fetch_redirect_response=False)
         self.assertFalse(LogAuditoria.objects.exists())
 
-    def test_falha_ao_gravar_log_nao_quebra_a_criacao(self):
+    def test_falha_ao_gravar_log_reverte_criacao(self):
         self.client.force_login(self.profissional)
         with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
-            with self.assertLogs('auditoria.services', level='WARNING'):
-                resposta = self.post(
-                    reverse('criar_prontuario', args=[self.paciente.pk]),
-                    self.dados('EVOLUCAO_CLINICA_SECRETA'),
-                )
-        self.assertRedirects(resposta, reverse('detalhe_paciente', args=[self.paciente.pk]))
-        self.assertTrue(Prontuario.objects.filter(evolucao='EVOLUCAO_CLINICA_SECRETA').exists())
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.post(
+                        reverse('criar_prontuario', args=[self.paciente.pk]),
+                        self.dados('EVOLUCAO_CLINICA_SECRETA'),
+                    )
+        self.assertFalse(Prontuario.objects.filter(evolucao='EVOLUCAO_CLINICA_SECRETA').exists())
         self.assertFalse(LogAuditoria.objects.exists())
 
-    def test_falha_ao_gravar_log_nao_quebra_a_edicao(self):
+    def test_falha_ao_gravar_log_reverte_edicao(self):
         self.client.force_login(self.profissional)
         with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
-            with self.assertLogs('auditoria.services', level='WARNING'):
-                resposta = self.post(
-                    reverse('editar_prontuario', args=[self.prontuario.pk]),
-                    self.dados('EVOLUCAO_CLINICA_NOVA', 'MOTIVO'),
-                )
-        self.assertRedirects(resposta, reverse('detalhe_prontuario', args=[self.prontuario.pk]), fetch_redirect_response=False)
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.post(
+                        reverse('editar_prontuario', args=[self.prontuario.pk]),
+                        self.dados('EVOLUCAO_CLINICA_NOVA', 'MOTIVO'),
+                    )
         self.prontuario.refresh_from_db()
-        self.assertEqual(self.prontuario.evolucao, 'EVOLUCAO_CLINICA_NOVA')
+        self.assertEqual(self.prontuario.evolucao, 'EVOLUCAO_ORIGINAL')
         self.assertFalse(LogAuditoria.objects.exists())
 
 
@@ -338,6 +382,30 @@ class EscritaAnexosAuditoriaTests(AuditoriaBaseTests):
         )
         self.assertNotIn('MOTIVO_COM_DADO_CLINICO', json.dumps(log.detalhes))
 
+    def test_falha_ao_gravar_log_reverte_remocao(self):
+        storage = AnexoProntuario._meta.get_field('arquivo').storage
+        nome = storage.save('anexos/reverter.pdf', ContentFile(b'%PDF-1.4\n%%EOF\n'))
+        anexo = AnexoProntuario.objects.create(
+            prontuario=self.prontuario,
+            arquivo=nome,
+            nome_original='reverter.pdf',
+            content_type='application/pdf',
+            tamanho=14,
+            enviado_por=self.profissional,
+        )
+        self.client.force_login(self.profissional)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.post(
+                        reverse('remover_anexo', args=[self.prontuario.pk, anexo.pk]),
+                        {'motivo': 'MOTIVO'},
+                    )
+        anexo.refresh_from_db()
+        self.assertTrue(anexo.ativo)
+        self.assertIsNone(anexo.removido_em)
+        self.assertFalse(LogAuditoria.objects.exists())
+
 
 class VinculoAuditoriaTests(AuditoriaBaseTests):
     def test_solicitacao_de_vinculo_registra(self):
@@ -369,6 +437,40 @@ class VinculoAuditoriaTests(AuditoriaBaseTests):
         self.assertEqual(log.ip, IP)
         self.assertEqual(log.detalhes['solicitacao_id'], solicitacao.pk)
 
+    def test_falha_ao_gravar_log_reverte_aprovacao(self):
+        solicitacao = SolicitacaoVinculo.objects.create(
+            paciente=self.paciente, profissional=self.outro_profissional,
+        )
+        self.client.force_login(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.post(
+                        reverse('decidir_solicitacao_vinculo', args=[solicitacao.pk, 'aprovar']),
+                    )
+        solicitacao.refresh_from_db()
+        self.assertEqual(solicitacao.status, SolicitacaoVinculo.PENDENTE)
+        self.assertFalse(
+            self.paciente.profissionais.filter(pk=self.outro_profissional.pk).exists()
+        )
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_ao_gravar_log_reverte_solicitacao(self):
+        paciente = Paciente.objects.create(
+            nome='Paciente sem vínculo', data_nascimento='2011-01-01', sexo='M',
+        )
+        self.client.force_login(self.profissional)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.post(reverse('adicionar_meu_paciente', args=[paciente.pk]))
+        self.assertFalse(
+            SolicitacaoVinculo.objects.filter(
+                paciente=paciente, profissional=self.profissional,
+            ).exists()
+        )
+        self.assertFalse(LogAuditoria.objects.exists())
+
     def test_recusa_registra_decisao(self):
         solicitacao = SolicitacaoVinculo.objects.create(
             paciente=self.paciente, profissional=self.outro_profissional,
@@ -396,6 +498,17 @@ class LoginAuditoriaTests(AuditoriaBaseTests):
         self.assertEqual(log.usuario, self.profissional)
         self.assertIsNone(log.paciente)
         self.assertEqual(log.ip, IP)
+
+    def test_falha_na_auditoria_nao_impede_login(self):
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR') as logs:
+                resposta = self.post(
+                    reverse('login'),
+                    {'username': self.profissional.username, 'password': SENHA},
+                )
+        self.assertRedirects(resposta, reverse('dashboard'))
+        self.assertFalse(LogAuditoria.objects.exists())
+        self.assertIn('login_sucesso', '\n'.join(logs.output))
 
     def test_login_falho_inexistente_registra_sem_senha(self):
         resposta = self.post(
