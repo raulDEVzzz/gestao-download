@@ -1,3 +1,4 @@
+import ipaddress
 import math
 from datetime import timedelta
 
@@ -15,13 +16,67 @@ def identificador_usuario(username):
     return (username or '').strip().casefold()
 
 
+def _configuracao_proxies():
+    valores = getattr(settings, 'TRUSTED_PROXIES', []) or []
+    if isinstance(valores, str):
+        valores = valores.split(',')
+    enderecos = set()
+    redes = []
+    for valor in valores:
+        texto = str(valor or '').strip()
+        if not texto:
+            continue
+        try:
+            enderecos.add(ipaddress.ip_address(texto))
+        except ValueError:
+            try:
+                redes.append(ipaddress.ip_network(texto, strict=False))
+            except ValueError:
+                continue
+    return enderecos, redes
+
+
+def _proxy_confiavel(endereco, enderecos, redes):
+    return endereco in enderecos or any(
+        endereco.version == rede.version and endereco in rede
+        for rede in redes
+    )
+
+
 def obter_ip(request):
+    """Retorna o IP do cliente, ignorando os proxies confiáveis.
+
+    O ``X-Forwarded-For`` é lido da direita para a esquerda: o proxy confiável
+    mais próximo deve acrescentar o endereço do cliente ao final da cadeia
+    (equivalente a ``$proxy_add_x_forwarded_for``). Endereços listados em
+    ``TRUSTED_PROXIES`` (IP ou CIDR) são descartados e o primeiro endereço não
+    confiável encontrado é considerado o cliente. Cadeias com entradas
+    inválidas ou apenas proxies retornam o ``REMOTE_ADDR`` (fail closed).
+    """
     remote_addr = (request.META.get('REMOTE_ADDR') or '').strip()
-    proxies = getattr(settings, 'TRUSTED_PROXIES', [])
-    if remote_addr and remote_addr in proxies:
-        encaminhado = (request.META.get('HTTP_X_FORWARDED_FOR') or '').strip()
-        if encaminhado:
-            return encaminhado.split(',')[0].strip()
+    if not remote_addr:
+        return ''
+
+    enderecos, redes = _configuracao_proxies()
+    try:
+        remote = ipaddress.ip_address(remote_addr)
+    except ValueError:
+        return remote_addr
+    if not _proxy_confiavel(remote, enderecos, redes):
+        return remote_addr
+
+    encaminhado = request.META.get('HTTP_X_FORWARDED_FOR') or ''
+    for item in reversed(encaminhado.split(',')):
+        texto = item.strip()
+        if not texto:
+            continue
+        try:
+            endereco = ipaddress.ip_address(texto)
+        except ValueError:
+            return remote_addr
+        if _proxy_confiavel(endereco, enderecos, redes):
+            continue
+        return str(endereco)
     return remote_addr
 
 
