@@ -23,6 +23,10 @@ class LogAuditoria(models.Model):
     ACAO_USUARIO_EDITADO = 'usuario_editado'
     ACAO_USUARIO_DESATIVADO = 'usuario_desativado'
     ACAO_USUARIO_REATIVADO = 'usuario_reativado'
+    ACAO_PACIENTE_CRIADO = 'paciente_criado'
+    ACAO_PACIENTE_EDITADO = 'paciente_editado'
+    ACAO_PACIENTE_ARQUIVADO = 'paciente_arquivado'
+    ACAO_PACIENTE_REATIVADO = 'paciente_reativado'
     ACAO_CHOICES = [
         (ACAO_PRONTUARIO_VISUALIZADO, 'Prontuário visualizado'),
         (ACAO_PRONTUARIO_CRIADO, 'Prontuário criado'),
@@ -42,6 +46,10 @@ class LogAuditoria(models.Model):
         (ACAO_USUARIO_EDITADO, 'Usuário editado'),
         (ACAO_USUARIO_DESATIVADO, 'Usuário desativado'),
         (ACAO_USUARIO_REATIVADO, 'Usuário reativado'),
+        (ACAO_PACIENTE_CRIADO, 'Paciente criado'),
+        (ACAO_PACIENTE_EDITADO, 'Paciente editado'),
+        (ACAO_PACIENTE_ARQUIVADO, 'Paciente arquivado'),
+        (ACAO_PACIENTE_REATIVADO, 'Paciente reativado'),
     ]
 
     usuario = models.ForeignKey(

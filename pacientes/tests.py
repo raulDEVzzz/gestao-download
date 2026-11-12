@@ -1,8 +1,14 @@
 from io import StringIO
+from unittest.mock import patch
+
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
+
+from auditoria.models import LogAuditoria
+from auditoria.services import FalhaAuditoriaObrigatoria
 from usuarios.models import Usuario
+
 from .forms import PacienteForm
 from .models import Paciente
 
@@ -219,3 +225,205 @@ class ViaCepTests(TestCase):
         self.assertEqual(resposta.status_code, 200)
         self.assertTrue(resposta.context['viacep_ativo'])
         self.assertContains(resposta, 'https://viacep.com.br/ws/')
+
+
+class AuditoriaPacienteTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_auditoria_paciente', perfil='admin', telefone='43999999999',
+        )
+        cls.paciente = Paciente.objects.create(
+            nome='Paciente auditado',
+            data_nascimento='2010-01-01',
+            sexo='F',
+            telefone='(43) 99999-9999',
+            email='paciente@example.com',
+            cep='01001-000',
+            rua='Rua Lapa',
+            numero='s/n',
+            bairro='Centro',
+            cidade='Apucarana',
+            estado='PR',
+            nome_responsavel='Responsável teste',
+            parentesco_responsavel='Mãe',
+            telefone_responsavel='(43) 99999-9999',
+            email_responsavel='responsavel@example.com',
+            diagnostico='DIAGNOSTICO_ORIGINAL',
+            alergias='ALERGIA_ORIGINAL',
+            medicamentos='MEDICAMENTO_ORIGINAL',
+            observacoes='OBSERVACAO_ORIGINAL',
+            tipo_sanguineo='O+',
+        )
+
+    def dados(self, **extras):
+        dados = dict(
+            nome='Paciente auditado',
+            data_nascimento='2010-01-01',
+            sexo='F',
+            cpf='',
+            rg='',
+            telefone='(43) 99999-9999',
+            email='paciente@example.com',
+            rua='Rua Lapa',
+            cep='01001-000',
+            numero='s/n',
+            complemento='',
+            bairro='Centro',
+            cidade='Apucarana',
+            estado='PR',
+            nome_responsavel='Responsável teste',
+            parentesco_responsavel='Mãe',
+            telefone_responsavel='(43) 99999-9999',
+            email_responsavel='responsavel@example.com',
+            diagnostico='DIAGNOSTICO_ORIGINAL',
+            alergias='ALERGIA_ORIGINAL',
+            medicamentos='MEDICAMENTO_ORIGINAL',
+            observacoes='OBSERVACAO_ORIGINAL',
+            tipo_sanguineo='O+',
+        )
+        dados.update(extras)
+        return dados
+
+    def test_criacao_registra_autor_alvo_e_situacao(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('criar_paciente'),
+            self.dados(nome='Paciente criado', diagnostico='DIAGNOSTICO_SENSIVEL'),
+        )
+        criado = Paciente.objects.get(nome='Paciente criado')
+        self.assertRedirects(resposta, reverse('detalhe_paciente', args=[criado.pk]))
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PACIENTE_CRIADO)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(log.paciente, criado)
+        self.assertEqual(log.detalhes['alvo_id'], criado.pk)
+        self.assertEqual(log.detalhes['alvo_nome'], criado.nome)
+        self.assertEqual(log.detalhes['situacao'], 'ativo')
+        self.assertNotIn('DIAGNOSTICO_SENSIVEL', str(log.detalhes))
+
+    def test_edicao_registra_somente_campos_cadastrais_alterados(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_paciente', args=[self.paciente.pk]),
+            self.dados(
+                nome='Paciente editado',
+                telefone='(43) 97777-7777',
+                cpf='11144477735',
+                diagnostico='DIAGNOSTICO_NOVO',
+                observacoes='OBSERVACAO_NOVA',
+            ),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_paciente', args=[self.paciente.pk]))
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PACIENTE_EDITADO)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(log.paciente, self.paciente)
+        self.assertEqual(
+            log.detalhes['campos_alterados'],
+            {
+                'nome': {'anterior': 'Paciente auditado', 'novo': 'Paciente editado'},
+                'cpf': {'anterior': None, 'novo': '111.444.777-35'},
+                'telefone': {
+                    'anterior': '(43) 99999-9999',
+                    'novo': '(43) 97777-7777',
+                },
+            },
+        )
+        self.assertNotIn('DIAGNOSTICO_NOVO', str(log.detalhes))
+        self.assertNotIn('OBSERVACAO_NOVA', str(log.detalhes))
+
+    def test_edicao_sem_mudancas_registra_um_unico_evento(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            reverse('editar_paciente', args=[self.paciente.pk]),
+            self.dados(),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_paciente', args=[self.paciente.pk]))
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PACIENTE_EDITADO)
+        self.assertEqual(log.detalhes['campos_alterados'], {})
+
+    def test_arquivamento_registra_situacao(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(reverse('arquivar_paciente', args=[self.paciente.pk]))
+        self.assertRedirects(resposta, reverse('lista_pacientes'))
+        self.paciente.refresh_from_db()
+        self.assertFalse(self.paciente.ativo)
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PACIENTE_ARQUIVADO)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(log.paciente, self.paciente)
+        self.assertEqual(log.detalhes['situacao'], 'arquivado')
+        self.assertEqual(log.detalhes['situacao_anterior'], 'ativo')
+
+    def test_reativacao_registra_situacao(self):
+        self.paciente.ativo = False
+        self.paciente.save(update_fields=['ativo'])
+        self.client.force_login(self.admin)
+        resposta = self.client.post(reverse('reativar_paciente', args=[self.paciente.pk]))
+        self.assertRedirects(resposta, reverse('detalhe_paciente', args=[self.paciente.pk]))
+        self.paciente.refresh_from_db()
+        self.assertTrue(self.paciente.ativo)
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PACIENTE_REATIVADO)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(log.paciente, self.paciente)
+        self.assertEqual(log.detalhes['situacao'], 'ativo')
+        self.assertEqual(log.detalhes['situacao_anterior'], 'arquivado')
+
+    def test_falha_na_auditoria_reverte_criacao(self):
+        self.client.force_login(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('criar_paciente'),
+                        self.dados(nome='Paciente nao persistido'),
+                    )
+        self.assertFalse(Paciente.objects.filter(nome='Paciente nao persistido').exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_na_auditoria_reverte_edicao(self):
+        self.client.force_login(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('editar_paciente', args=[self.paciente.pk]),
+                        self.dados(nome='Nome nao persistido'),
+                    )
+        self.paciente.refresh_from_db()
+        self.assertEqual(self.paciente.nome, 'Paciente auditado')
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_na_auditoria_reverte_arquivamento(self):
+        self.client.force_login(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('arquivar_paciente', args=[self.paciente.pk]),
+                    )
+        self.paciente.refresh_from_db()
+        self.assertTrue(self.paciente.ativo)
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_na_auditoria_reverte_reativacao(self):
+        self.paciente.ativo = False
+        self.paciente.save(update_fields=['ativo'])
+        self.client.force_login(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('reativar_paciente', args=[self.paciente.pk]),
+                    )
+        self.paciente.refresh_from_db()
+        self.assertFalse(self.paciente.ativo)
+        self.assertFalse(LogAuditoria.objects.exists())

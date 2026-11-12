@@ -28,6 +28,54 @@ from auditoria.models import LogAuditoria
 from auditoria.services import registrar as registrar_log
 
 
+# Dados cadastrais auditáveis: identificação, contato e situação.
+# Dados clínicos (diagnóstico, alergias, medicamentos, observações e tipo
+# sanguíneo) não entram na trilha de auditoria.
+CAMPOS_AUDITADOS_PACIENTE = (
+    'nome', 'data_nascimento', 'sexo', 'cpf', 'rg',
+    'telefone', 'email', 'endereco',
+    'rua', 'cep', 'numero', 'complemento', 'bairro', 'cidade', 'estado',
+    'nome_responsavel', 'parentesco_responsavel',
+    'telefone_responsavel', 'email_responsavel',
+    'ativo',
+)
+
+
+def _valor_auditavel_paciente(valor):
+    if isinstance(valor, (date, datetime)):
+        return valor.isoformat()
+    return valor
+
+
+def _dados_auditaveis_paciente(paciente):
+    return {
+        campo: _valor_auditavel_paciente(getattr(paciente, campo))
+        for campo in CAMPOS_AUDITADOS_PACIENTE
+    }
+
+
+def _campos_alterados_paciente(antes, depois):
+    return {
+        campo: {'anterior': antes[campo], 'novo': depois[campo]}
+        for campo in CAMPOS_AUDITADOS_PACIENTE
+        if antes[campo] != depois[campo]
+    }
+
+
+def _registrar_auditoria_paciente(request, acao, paciente, detalhes=None):
+    dados = {
+        'alvo_id': paciente.pk,
+        'alvo_nome': paciente.nome,
+        'situacao': 'ativo' if paciente.ativo else 'arquivado',
+    }
+    if detalhes:
+        dados.update(detalhes)
+    registrar_log(
+        request, acao, usuario=request.user, paciente=paciente, detalhes=dados,
+        obrigatorio=True,
+    )
+
+
 @login_required
 def sobre_ong(request):
     return render(request, 'pacientes/sobre_ong.html')
@@ -318,7 +366,11 @@ def criar_paciente(request):
 
     form = PacienteForm(request.POST or None, request.FILES or None, user=request.user)
     if request.method == 'POST' and form.is_valid():
-        paciente = form.save()
+        with transaction.atomic():
+            paciente = form.save()
+            _registrar_auditoria_paciente(
+                request, LogAuditoria.ACAO_PACIENTE_CRIADO, paciente,
+            )
         messages.success(request, f'Paciente "{paciente.nome}" cadastrado com sucesso!')
         return redirect('detalhe_paciente', pk=paciente.pk)
 
@@ -336,9 +388,23 @@ def editar_paciente(request, pk):
         return redirect('detalhe_paciente', pk=pk)
 
     paciente = get_object_or_404(pacientes_visiveis(request.user), pk=pk)
+    dados_anteriores = (
+        _dados_auditaveis_paciente(paciente) if request.method == 'POST' else None
+    )
     form = PacienteForm(request.POST or None, request.FILES or None, instance=paciente, user=request.user)
     if request.method == 'POST' and form.is_valid():
-        form.save()
+        with transaction.atomic():
+            paciente = form.save()
+            _registrar_auditoria_paciente(
+                request,
+                LogAuditoria.ACAO_PACIENTE_EDITADO,
+                paciente,
+                detalhes={
+                    'campos_alterados': _campos_alterados_paciente(
+                        dados_anteriores, _dados_auditaveis_paciente(paciente),
+                    ),
+                },
+            )
         messages.success(request, f'Cadastro de "{paciente.nome}" atualizado com sucesso!')
         return redirect('detalhe_paciente', pk=paciente.pk)
 
@@ -358,8 +424,16 @@ def arquivar_paciente(request, pk):
     paciente = get_object_or_404(pacientes_visiveis(request.user), pk=pk)
     if request.method == 'POST':
         nome = paciente.nome
-        paciente.ativo = False
-        paciente.save(update_fields=['ativo', 'data_atualizacao'])
+        with transaction.atomic():
+            situacao_anterior = 'ativo' if paciente.ativo else 'arquivado'
+            paciente.ativo = False
+            paciente.save(update_fields=['ativo', 'data_atualizacao'])
+            _registrar_auditoria_paciente(
+                request,
+                LogAuditoria.ACAO_PACIENTE_ARQUIVADO,
+                paciente,
+                detalhes={'situacao_anterior': situacao_anterior},
+            )
         messages.success(request, f'Paciente "{nome}" arquivado. O histórico foi preservado.')
         return redirect('lista_pacientes')
 
@@ -372,8 +446,16 @@ def reativar_paciente(request, pk):
     if not request.user.is_admin():
         raise PermissionDenied('Apenas administradores podem reativar pacientes.')
     paciente = get_object_or_404(pacientes_visiveis(request.user), pk=pk)
-    paciente.ativo = True
-    paciente.save(update_fields=['ativo', 'data_atualizacao'])
+    with transaction.atomic():
+        situacao_anterior = 'ativo' if paciente.ativo else 'arquivado'
+        paciente.ativo = True
+        paciente.save(update_fields=['ativo', 'data_atualizacao'])
+        _registrar_auditoria_paciente(
+            request,
+            LogAuditoria.ACAO_PACIENTE_REATIVADO,
+            paciente,
+            detalhes={'situacao_anterior': situacao_anterior},
+        )
     messages.success(request, f'Paciente "{paciente.nome}" reativado.')
     return redirect('detalhe_paciente', pk=pk)
 
