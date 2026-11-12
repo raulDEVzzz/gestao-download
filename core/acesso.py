@@ -88,6 +88,11 @@ def _usuario_ativo(usuario):
 
 
 def motivos_bloqueio(usuario, ip, agora):
+    """Motivos de bloqueio de acesso por perfil e horário.
+
+    O parâmetro ``ip`` é mantido por compatibilidade com os chamadores, mas a
+    restrição de acesso não considera mais a rede de origem.
+    """
     if not getattr(settings, 'ACESSO_RESTRITO_ATIVO', False):
         return []
     if not _usuario_ativo(usuario):
@@ -97,8 +102,6 @@ def motivos_bloqueio(usuario, ip, agora):
     motivos = []
     if (usuario.is_profissional() or usuario.is_recepcionista()) and not horario_permitido(agora):
         motivos.append('horario')
-    if usuario.is_profissional() and not ip_permitido(ip):
-        motivos.append('rede')
     return motivos
 
 

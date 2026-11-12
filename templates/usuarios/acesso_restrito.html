@@ -27,12 +27,6 @@
                             O acesso é permitido de segunda a sexta, das {{ horario_inicio }} às {{ horario_fim }} (horário de Brasília).
                         </div>
                         {% endif %}
-                        {% if 'rede' in motivos %}
-                        <div class="alert alert-warning">
-                            <strong>Fora da rede da entidade.</strong>
-                            O acesso é permitido somente a partir da rede local da entidade.
-                        </div>
-                        {% endif %}
                         {% if not motivos %}
                         <div class="alert alert-warning">
                             O acesso ao sistema está restrito neste momento.
