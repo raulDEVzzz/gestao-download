@@ -1,13 +1,16 @@
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
 
+from auditoria.models import LogAuditoria
+from auditoria.services import FalhaAuditoriaObrigatoria
 from parceiros.models import Parceiro
 from usuarios.models import Usuario
 
-from .forms import ContribuicaoForm, DespesaForm, ProjetoForm
+from .forms import CancelamentoForm, ContribuicaoForm, DespesaForm, ProjetoForm
 from .models import Contribuicao, Despesa, Projeto
 
 
@@ -203,11 +206,17 @@ class FinanceiroPermissoesTests(TestCase):
         self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
 
         self.assertEqual(
-            self.client.post(reverse('cancelar_contribuicao', args=[contribuicao.pk])).status_code,
+            self.client.post(
+                reverse('cancelar_contribuicao', args=[contribuicao.pk]),
+                {'motivo': 'Motivo da recepção'},
+            ).status_code,
             302,
         )
         self.assertEqual(
-            self.client.post(reverse('cancelar_despesa', args=[despesa.pk])).status_code,
+            self.client.post(
+                reverse('cancelar_despesa', args=[despesa.pk]),
+                {'motivo': 'Motivo da recepção'},
+            ).status_code,
             302,
         )
         self.assertEqual(
@@ -398,6 +407,23 @@ class FormulariosFinanceirosTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertTrue(form.non_field_errors() or 'data_fim' in form.errors)
 
+    def test_cancelamento_exige_motivo_nao_vazio(self):
+        for dados in ({}, {'motivo': ''}, {'motivo': '   '}, {'motivo': '\n\t '}):
+            with self.subTest(dados=dados):
+                form = CancelamentoForm(data=dados)
+                self.assertFalse(form.is_valid())
+                self.assertIn('motivo', form.errors)
+
+    def test_cancelamento_rejeita_motivo_acima_de_500_caracteres(self):
+        form = CancelamentoForm(data={'motivo': 'a' * 501})
+        self.assertFalse(form.is_valid())
+        self.assertIn('motivo', form.errors)
+
+    def test_cancelamento_normaliza_espacos_do_motivo(self):
+        form = CancelamentoForm(data={'motivo': '  Doador   desistiu\n do apoio  '})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['motivo'], 'Doador desistiu do apoio')
+
 
 class CrudFinanceiroTests(TestCase):
     @classmethod
@@ -471,7 +497,10 @@ class CrudFinanceiroTests(TestCase):
 
     def test_cancelar_contribuicao_preserva_registro_e_sai_dos_totais(self):
         contribuicao = criar_contribuicao(self.admin, valor='500.00')
-        resposta = self.client.post(reverse('cancelar_contribuicao', args=[contribuicao.pk]))
+        resposta = self.client.post(
+            reverse('cancelar_contribuicao', args=[contribuicao.pk]),
+            {'motivo': 'Cancelamento do teste'},
+        )
         self.assertRedirects(resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]))
         contribuicao.refresh_from_db()
         self.assertEqual(contribuicao.status, 'cancelado')
@@ -480,7 +509,10 @@ class CrudFinanceiroTests(TestCase):
 
     def test_cancelar_despesa_preserva_registro_e_sai_dos_totais(self):
         despesa = criar_despesa(self.admin, valor='100.00')
-        resposta = self.client.post(reverse('cancelar_despesa', args=[despesa.pk]))
+        resposta = self.client.post(
+            reverse('cancelar_despesa', args=[despesa.pk]),
+            {'motivo': 'Cancelamento do teste'},
+        )
         self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
         despesa.refresh_from_db()
         self.assertEqual(despesa.status, 'cancelado')
@@ -529,3 +561,370 @@ class CrudFinanceiroTests(TestCase):
         resposta = self.client.get(reverse('detalhe_parceiro', args=[self.parceiro.pk]))
         self.assertContains(resposta, 'R$ 321,00')
         self.assertContains(resposta, 'Projeto do Parceiro')
+
+
+class AuditoriaFinanceiraTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(username='admin_aud_financeiro', perfil='admin')
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def assert_log(self, acao, detalhes):
+        self.assertEqual(LogAuditoria.objects.count(), 1)
+        log = LogAuditoria.objects.get()
+        self.assertEqual(log.acao, acao)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertIsNone(log.paciente)
+        self.assertEqual(log.detalhes, detalhes)
+        return log
+
+    def test_criacao_de_projeto_registra_autor_e_detalhes(self):
+        resposta = self.client.post(
+            reverse('criar_projeto'), dados_projeto(nome='Projeto Auditado'),
+        )
+        projeto = Projeto.objects.get(nome='Projeto Auditado')
+        self.assertRedirects(resposta, reverse('detalhe_projeto', args=[projeto.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_PROJETO_CRIADO,
+            {
+                'alvo_id': projeto.pk,
+                'alvo_nome': 'Projeto Auditado',
+                'status': 'ativo',
+                'ativo': True,
+            },
+        )
+
+    def test_edicao_de_projeto_registra_valores_anterior_e_novo(self):
+        projeto = Projeto.objects.create(
+            nome='Projeto Original',
+            descricao='Projeto de teste',
+            data_inicio=date(2026, 1, 1),
+            data_fim=date(2026, 12, 31),
+            orcamento_previsto=Decimal('10000.00'),
+            status='ativo',
+        )
+        resposta = self.client.post(
+            reverse('editar_projeto', args=[projeto.pk]),
+            dados_projeto(nome='Projeto Editado', status='encerrado'),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_projeto', args=[projeto.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_PROJETO_EDITADO,
+            {
+                'alvo_id': projeto.pk,
+                'alvo_nome': 'Projeto Editado',
+                'status': 'encerrado',
+                'ativo': True,
+                'campos_alterados': {
+                    'nome': {'anterior': 'Projeto Original', 'novo': 'Projeto Editado'},
+                    'status': {'anterior': 'ativo', 'novo': 'encerrado'},
+                },
+            },
+        )
+
+    def test_criacao_de_contribuicao_registra_autor_e_detalhes(self):
+        resposta = self.client.post(reverse('criar_contribuicao'), dados_contribuicao())
+        contribuicao = Contribuicao.objects.get()
+        self.assertRedirects(
+            resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]),
+        )
+        self.assert_log(
+            LogAuditoria.ACAO_CONTRIBUICAO_CRIADA,
+            {
+                'alvo_id': contribuicao.pk,
+                'alvo_descricao': 'Doador Teste',
+                'valor': '500.00',
+                'status': 'recebido',
+                'projeto_id': None,
+            },
+        )
+
+    def test_edicao_de_contribuicao_registra_valores_anterior_e_novo(self):
+        contribuicao = criar_contribuicao(self.admin)
+        resposta = self.client.post(
+            reverse('editar_contribuicao', args=[contribuicao.pk]),
+            dados_contribuicao(
+                doador_nome='Doador Editado', valor='650.00', status='previsto',
+            ),
+        )
+        self.assertRedirects(
+            resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]),
+        )
+        self.assert_log(
+            LogAuditoria.ACAO_CONTRIBUICAO_EDITADA,
+            {
+                'alvo_id': contribuicao.pk,
+                'alvo_descricao': 'Doador Editado',
+                'valor': '650.00',
+                'status': 'previsto',
+                'projeto_id': None,
+                'campos_alterados': {
+                    'doador_nome': {'anterior': 'Doador Teste', 'novo': 'Doador Editado'},
+                    'valor': {'anterior': '500.00', 'novo': '650.00'},
+                    'status': {'anterior': 'recebido', 'novo': 'previsto'},
+                },
+            },
+        )
+
+    def test_criacao_de_despesa_registra_autor_e_detalhes(self):
+        resposta = self.client.post(reverse('criar_despesa'), dados_despesa())
+        despesa = Despesa.objects.get()
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_DESPESA_REGISTRADA,
+            {
+                'alvo_id': despesa.pk,
+                'alvo_descricao': 'Despesa Teste',
+                'valor': '100.00',
+                'status': 'pago',
+                'projeto_id': None,
+            },
+        )
+
+    def test_edicao_de_despesa_registra_valores_anterior_e_novo(self):
+        despesa = criar_despesa(self.admin)
+        resposta = self.client.post(
+            reverse('editar_despesa', args=[despesa.pk]),
+            dados_despesa(
+                descricao='Despesa Editada',
+                categoria='servicos',
+                valor='150.00',
+                status='previsto',
+            ),
+        )
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_DESPESA_EDITADA,
+            {
+                'alvo_id': despesa.pk,
+                'alvo_descricao': 'Despesa Editada',
+                'valor': '150.00',
+                'status': 'previsto',
+                'projeto_id': None,
+                'campos_alterados': {
+                    'descricao': {'anterior': 'Despesa Teste', 'novo': 'Despesa Editada'},
+                    'categoria': {'anterior': 'material', 'novo': 'servicos'},
+                    'valor': {'anterior': '100.00', 'novo': '150.00'},
+                    'status': {'anterior': 'pago', 'novo': 'previsto'},
+                },
+            },
+        )
+
+    def test_desativacao_e_reativacao_de_projeto_registram_logs(self):
+        projeto = Projeto.objects.create(nome='Projeto Alternado', status='ativo')
+
+        self.client.post(reverse('alternar_ativo_projeto', args=[projeto.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_PROJETO_DESATIVADO,
+            {
+                'alvo_id': projeto.pk,
+                'alvo_nome': 'Projeto Alternado',
+                'status': 'ativo',
+                'ativo': False,
+                'ativo_anterior': True,
+            },
+        )
+
+        self.client.post(reverse('alternar_ativo_projeto', args=[projeto.pk]))
+        self.assertEqual(LogAuditoria.objects.count(), 2)
+        log = LogAuditoria.objects.order_by('-pk').first()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PROJETO_REATIVADO)
+        self.assertEqual(log.usuario, self.admin)
+        self.assertEqual(
+            log.detalhes,
+            {
+                'alvo_id': projeto.pk,
+                'alvo_nome': 'Projeto Alternado',
+                'status': 'ativo',
+                'ativo': True,
+                'ativo_anterior': False,
+            },
+        )
+
+    def test_cancelamento_de_contribuicao_registra_motivo(self):
+        contribuicao = criar_contribuicao(self.admin)
+        resposta = self.client.post(
+            reverse('cancelar_contribuicao', args=[contribuicao.pk]),
+            {'motivo': '  Doador   desistiu  '},
+        )
+        self.assertRedirects(
+            resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]),
+        )
+        self.assert_log(
+            LogAuditoria.ACAO_CONTRIBUICAO_CANCELADA,
+            {
+                'alvo_id': contribuicao.pk,
+                'alvo_descricao': 'Doador Teste',
+                'valor': '500.00',
+                'status': 'cancelado',
+                'projeto_id': None,
+                'status_anterior': 'recebido',
+                'motivo': 'Doador desistiu',
+            },
+        )
+
+    def test_cancelamento_de_despesa_registra_motivo(self):
+        despesa = criar_despesa(self.admin)
+        resposta = self.client.post(
+            reverse('cancelar_despesa', args=[despesa.pk]),
+            {'motivo': '  Nota fiscal cancelada  '},
+        )
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+        self.assert_log(
+            LogAuditoria.ACAO_DESPESA_CANCELADA,
+            {
+                'alvo_id': despesa.pk,
+                'alvo_descricao': 'Despesa Teste',
+                'valor': '100.00',
+                'status': 'cancelado',
+                'projeto_id': None,
+                'status_anterior': 'pago',
+                'motivo': 'Nota fiscal cancelada',
+            },
+        )
+
+    def test_cancelamento_sem_justificativa_bloqueia_contribuicao(self):
+        contribuicao = criar_contribuicao(self.admin)
+        for dados in ({}, {'motivo': ''}, {'motivo': '   '}):
+            with self.subTest(dados=dados):
+                resposta = self.client.post(
+                    reverse('cancelar_contribuicao', args=[contribuicao.pk]),
+                    dados,
+                    follow=True,
+                )
+                self.assertRedirects(
+                    resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]),
+                )
+                self.assertContains(resposta, 'Informe a justificativa do cancelamento.')
+                contribuicao.refresh_from_db()
+                self.assertEqual(contribuicao.status, 'recebido')
+                self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_cancelamento_sem_justificativa_bloqueia_despesa(self):
+        despesa = criar_despesa(self.admin)
+        for dados in ({}, {'motivo': ''}, {'motivo': '   '}):
+            with self.subTest(dados=dados):
+                resposta = self.client.post(
+                    reverse('cancelar_despesa', args=[despesa.pk]),
+                    dados,
+                    follow=True,
+                )
+                self.assertRedirects(
+                    resposta, reverse('detalhe_despesa', args=[despesa.pk]),
+                )
+                self.assertContains(resposta, 'Informe a justificativa do cancelamento.')
+                despesa.refresh_from_db()
+                self.assertEqual(despesa.status, 'pago')
+                self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_criacao_de_projeto(self):
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('criar_projeto'), dados_projeto(nome='Projeto Rollback'),
+                    )
+        self.assertFalse(Projeto.objects.filter(nome='Projeto Rollback').exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_edicao_de_projeto(self):
+        projeto = Projeto.objects.create(nome='Projeto Original', status='ativo')
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('editar_projeto', args=[projeto.pk]),
+                        dados_projeto(nome='Projeto Editado'),
+                    )
+        projeto.refresh_from_db()
+        self.assertEqual(projeto.nome, 'Projeto Original')
+        self.assertEqual(projeto.status, 'ativo')
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_alternancia_de_projeto(self):
+        projeto = Projeto.objects.create(nome='Projeto Alternado', status='ativo')
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('alternar_ativo_projeto', args=[projeto.pk]),
+                    )
+        projeto.refresh_from_db()
+        self.assertTrue(projeto.ativo)
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_criacao_de_contribuicao(self):
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('criar_contribuicao'), dados_contribuicao(),
+                    )
+        self.assertFalse(Contribuicao.objects.exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_edicao_de_contribuicao(self):
+        contribuicao = criar_contribuicao(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('editar_contribuicao', args=[contribuicao.pk]),
+                        dados_contribuicao(doador_nome='Doador Editado', valor='650.00'),
+                    )
+        contribuicao.refresh_from_db()
+        self.assertEqual(contribuicao.doador_nome, 'Doador Teste')
+        self.assertEqual(contribuicao.valor, Decimal('500.00'))
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_cancelamento_de_contribuicao(self):
+        contribuicao = criar_contribuicao(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('cancelar_contribuicao', args=[contribuicao.pk]),
+                        {'motivo': 'Motivo do rollback'},
+                    )
+        contribuicao.refresh_from_db()
+        self.assertEqual(contribuicao.status, 'recebido')
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_criacao_de_despesa(self):
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('criar_despesa'), dados_despesa(),
+                    )
+        self.assertFalse(Despesa.objects.exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_edicao_de_despesa(self):
+        despesa = criar_despesa(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('editar_despesa', args=[despesa.pk]),
+                        dados_despesa(descricao='Despesa Editada', valor='150.00'),
+                    )
+        despesa.refresh_from_db()
+        self.assertEqual(despesa.descricao, 'Despesa Teste')
+        self.assertEqual(despesa.valor, Decimal('100.00'))
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_falha_de_auditoria_reverte_cancelamento_de_despesa(self):
+        despesa = criar_despesa(self.admin)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.client.post(
+                        reverse('cancelar_despesa', args=[despesa.pk]),
+                        {'motivo': 'Motivo do rollback'},
+                    )
+        despesa.refresh_from_db()
+        self.assertEqual(despesa.status, 'pago')
+        self.assertFalse(LogAuditoria.objects.exists())

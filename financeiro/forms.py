@@ -98,3 +98,22 @@ class DespesaForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['data'].input_formats = ['%Y-%m-%d', '%d/%m/%Y']
+
+
+class CancelamentoForm(forms.Form):
+    motivo = forms.CharField(
+        max_length=500,
+        label='Justificativa',
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 3,
+            'placeholder': 'Descreva o motivo do cancelamento.',
+        }),
+        error_messages={'required': 'Informe a justificativa do cancelamento.'},
+    )
+
+    def clean_motivo(self):
+        motivo = ' '.join(self.cleaned_data['motivo'].split())
+        if not motivo:
+            raise forms.ValidationError('Informe a justificativa do cancelamento.')
+        return motivo

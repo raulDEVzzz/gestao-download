@@ -27,6 +27,16 @@ class LogAuditoria(models.Model):
     ACAO_PACIENTE_EDITADO = 'paciente_editado'
     ACAO_PACIENTE_ARQUIVADO = 'paciente_arquivado'
     ACAO_PACIENTE_REATIVADO = 'paciente_reativado'
+    ACAO_PROJETO_CRIADO = 'projeto_criado'
+    ACAO_PROJETO_EDITADO = 'projeto_editado'
+    ACAO_PROJETO_DESATIVADO = 'projeto_desativado'
+    ACAO_PROJETO_REATIVADO = 'projeto_reativado'
+    ACAO_CONTRIBUICAO_CRIADA = 'contribuicao_criada'
+    ACAO_CONTRIBUICAO_EDITADA = 'contribuicao_editada'
+    ACAO_CONTRIBUICAO_CANCELADA = 'contribuicao_cancelada'
+    ACAO_DESPESA_REGISTRADA = 'despesa_registrada'
+    ACAO_DESPESA_EDITADA = 'despesa_editada'
+    ACAO_DESPESA_CANCELADA = 'despesa_cancelada'
     ACAO_CHOICES = [
         (ACAO_PRONTUARIO_VISUALIZADO, 'Prontuário visualizado'),
         (ACAO_PRONTUARIO_CRIADO, 'Prontuário criado'),
@@ -50,6 +60,16 @@ class LogAuditoria(models.Model):
         (ACAO_PACIENTE_EDITADO, 'Paciente editado'),
         (ACAO_PACIENTE_ARQUIVADO, 'Paciente arquivado'),
         (ACAO_PACIENTE_REATIVADO, 'Paciente reativado'),
+        (ACAO_PROJETO_CRIADO, 'Projeto criado'),
+        (ACAO_PROJETO_EDITADO, 'Projeto editado'),
+        (ACAO_PROJETO_DESATIVADO, 'Projeto desativado'),
+        (ACAO_PROJETO_REATIVADO, 'Projeto reativado'),
+        (ACAO_CONTRIBUICAO_CRIADA, 'Contribuição criada'),
+        (ACAO_CONTRIBUICAO_EDITADA, 'Contribuição editada'),
+        (ACAO_CONTRIBUICAO_CANCELADA, 'Contribuição cancelada'),
+        (ACAO_DESPESA_REGISTRADA, 'Despesa registrada'),
+        (ACAO_DESPESA_EDITADA, 'Despesa editada'),
+        (ACAO_DESPESA_CANCELADA, 'Despesa cancelada'),
     ]
 
     usuario = models.ForeignKey(

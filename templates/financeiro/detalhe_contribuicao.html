@@ -19,12 +19,9 @@
             <i class="bi bi-pencil me-1"></i> Editar
         </a>
         {% if contribuicao.status != 'cancelado' %}
-        <form method="post" action="{% url 'cancelar_contribuicao' contribuicao.pk %}">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-outline-danger">
-                <i class="bi bi-x-circle me-1"></i> Cancelar
-            </button>
-        </form>
+        <a href="#cancelar-contribuicao" class="btn btn-outline-danger">
+            <i class="bi bi-x-circle me-1"></i> Cancelar
+        </a>
         {% endif %}
         {% endif %}
         <a href="{% url 'lista_contribuicoes' %}" class="btn btn-outline-secondary">
@@ -78,6 +75,26 @@
                 </dl>
             </div>
         </div>
+        {% if request.user.pode_gerenciar_financeiro and contribuicao.status != 'cancelado' %}
+        <div class="card mt-3" id="cancelar-contribuicao">
+            <div class="card-header">
+                <i class="bi bi-x-circle me-2"></i>Cancelar contribuição
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'cancelar_contribuicao' contribuicao.pk %}">
+                    {% csrf_token %}
+                    <label for="{{ form_cancelamento.motivo.id_for_label }}" class="form-label">
+                        Justificativa <span class="text-danger">*</span>
+                    </label>
+                    {{ form_cancelamento.motivo }}
+                    <div class="form-text">O motivo é obrigatório e será registrado na auditoria.</div>
+                    <button type="submit" class="btn btn-danger mt-3">
+                        <i class="bi bi-x-circle me-1"></i> Confirmar cancelamento
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}
