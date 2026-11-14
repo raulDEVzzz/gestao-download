@@ -343,6 +343,9 @@ def detalhe_contribuicao(request, pk):
 def editar_contribuicao(request, pk):
     _exigir_gerenciar_financeiro(request.user)
     contribuicao = get_object_or_404(Contribuicao, pk=pk)
+    if contribuicao.status == 'cancelado':
+        messages.error(request, 'Contribuições canceladas não podem ser editadas.')
+        return redirect('detalhe_contribuicao', pk=contribuicao.pk)
     dados_anteriores = (
         _dados_auditaveis_financeiro(contribuicao, CAMPOS_AUDITADOS_CONTRIBUICAO)
         if request.method == 'POST' else None
@@ -464,6 +467,9 @@ def detalhe_despesa(request, pk):
 def editar_despesa(request, pk):
     _exigir_gerenciar_financeiro(request.user)
     despesa = get_object_or_404(Despesa, pk=pk)
+    if despesa.status == 'cancelado':
+        messages.error(request, 'Despesas canceladas não podem ser editadas.')
+        return redirect('detalhe_despesa', pk=despesa.pk)
     dados_anteriores = (
         _dados_auditaveis_financeiro(despesa, CAMPOS_AUDITADOS_DESPESA)
         if request.method == 'POST' else None

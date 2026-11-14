@@ -37,6 +37,13 @@ class Projeto(models.Model):
         verbose_name = 'Projeto'
         verbose_name_plural = 'Projetos'
         ordering = ['nome']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(orcamento_previsto__isnull=True)
+                | models.Q(orcamento_previsto__gte=0),
+                name='projeto_orcamento_nao_negativo',
+            ),
+        ]
 
     def __str__(self):
         return self.nome
@@ -99,6 +106,10 @@ class Contribuicao(models.Model):
             models.CheckConstraint(
                 condition=models.Q(parceiro__isnull=False) | ~models.Q(doador_nome=''),
                 name='contribuicao_com_parceiro_ou_doador',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(valor__gt=0),
+                name='contribuicao_valor_positivo',
             ),
         ]
         indexes = [
@@ -167,6 +178,12 @@ class Despesa(models.Model):
         verbose_name = 'Despesa'
         verbose_name_plural = 'Despesas'
         ordering = ['-data', '-pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(valor__gt=0),
+                name='despesa_valor_positivo',
+            ),
+        ]
         indexes = [
             models.Index(fields=['data'], name='fin_desp_data_idx'),
             models.Index(fields=['projeto'], name='fin_desp_proj_idx'),

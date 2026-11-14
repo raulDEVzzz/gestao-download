@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 
@@ -385,6 +386,17 @@ class FormulariosFinanceirosTests(TestCase):
         form = DespesaForm(data=dados_despesa(valor='0.01'))
         self.assertTrue(form.is_valid(), form.errors)
 
+    def test_formularios_nao_permitem_definir_status_cancelado(self):
+        for form_class, dados in [
+            (ContribuicaoForm, dados_contribuicao(status='cancelado')),
+            (DespesaForm, dados_despesa(status='cancelado')),
+        ]:
+            with self.subTest(form=form_class.__name__):
+                form = form_class(data=dados)
+                self.assertFalse(form.is_valid())
+                self.assertIn('status', form.errors)
+                self.assertNotIn('cancelado', dict(form.fields['status'].choices))
+
     def test_contribuicao_exige_parceiro_ou_doador(self):
         form = ContribuicaoForm(data=dados_contribuicao(parceiro='', doador_nome=''))
         self.assertFalse(form.is_valid())
@@ -561,6 +573,162 @@ class CrudFinanceiroTests(TestCase):
         resposta = self.client.get(reverse('detalhe_parceiro', args=[self.parceiro.pk]))
         self.assertContains(resposta, 'R$ 321,00')
         self.assertContains(resposta, 'Projeto do Parceiro')
+
+
+class EdicaoDeCanceladosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(username='admin_edit_cancelado', perfil='admin')
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def test_get_edicao_de_contribuicao_cancelada_e_bloqueado(self):
+        contribuicao = criar_contribuicao(self.admin, status='cancelado')
+
+        resposta = self.client.get(
+            reverse('editar_contribuicao', args=[contribuicao.pk]), follow=True,
+        )
+
+        self.assertRedirects(
+            resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]),
+        )
+        self.assertContains(resposta, 'Contribuições canceladas não podem ser editadas.')
+        contribuicao.refresh_from_db()
+        self.assertEqual(contribuicao.status, 'cancelado')
+        self.assertEqual(contribuicao.valor, Decimal('500.00'))
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_post_edicao_de_contribuicao_cancelada_preserva_dados(self):
+        contribuicao = criar_contribuicao(self.admin, status='cancelado')
+
+        resposta = self.client.post(
+            reverse('editar_contribuicao', args=[contribuicao.pk]),
+            dados_contribuicao(
+                doador_nome='Doador Alterado', valor='999.00', status='recebido',
+            ),
+            follow=True,
+        )
+
+        self.assertRedirects(
+            resposta, reverse('detalhe_contribuicao', args=[contribuicao.pk]),
+        )
+        self.assertContains(resposta, 'Contribuições canceladas não podem ser editadas.')
+        contribuicao.refresh_from_db()
+        self.assertEqual(contribuicao.doador_nome, 'Doador Teste')
+        self.assertEqual(contribuicao.valor, Decimal('500.00'))
+        self.assertEqual(contribuicao.status, 'cancelado')
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_get_edicao_de_despesa_cancelada_e_bloqueado(self):
+        despesa = criar_despesa(self.admin, status='cancelado')
+
+        resposta = self.client.get(
+            reverse('editar_despesa', args=[despesa.pk]), follow=True,
+        )
+
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+        self.assertContains(resposta, 'Despesas canceladas não podem ser editadas.')
+        despesa.refresh_from_db()
+        self.assertEqual(despesa.status, 'cancelado')
+        self.assertEqual(despesa.valor, Decimal('100.00'))
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_post_edicao_de_despesa_cancelada_preserva_dados(self):
+        despesa = criar_despesa(self.admin, status='cancelado')
+
+        resposta = self.client.post(
+            reverse('editar_despesa', args=[despesa.pk]),
+            dados_despesa(
+                descricao='Despesa Alterada', valor='999.00', status='pago',
+            ),
+            follow=True,
+        )
+
+        self.assertRedirects(resposta, reverse('detalhe_despesa', args=[despesa.pk]))
+        self.assertContains(resposta, 'Despesas canceladas não podem ser editadas.')
+        despesa.refresh_from_db()
+        self.assertEqual(despesa.descricao, 'Despesa Teste')
+        self.assertEqual(despesa.valor, Decimal('100.00'))
+        self.assertEqual(despesa.status, 'cancelado')
+        self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_links_de_edicao_somem_para_contribuicao_cancelada(self):
+        contribuicao = criar_contribuicao(self.admin, status='cancelado')
+        url_edicao = reverse('editar_contribuicao', args=[contribuicao.pk])
+
+        self.assertNotContains(
+            self.client.get(reverse('detalhe_contribuicao', args=[contribuicao.pk])),
+            url_edicao,
+        )
+        self.assertNotContains(self.client.get(reverse('lista_contribuicoes')), url_edicao)
+
+    def test_links_de_edicao_somem_para_despesa_cancelada(self):
+        despesa = criar_despesa(self.admin, status='cancelado')
+        url_edicao = reverse('editar_despesa', args=[despesa.pk])
+
+        self.assertNotContains(
+            self.client.get(reverse('detalhe_despesa', args=[despesa.pk])),
+            url_edicao,
+        )
+        self.assertNotContains(self.client.get(reverse('lista_despesas')), url_edicao)
+
+
+class RestricoesDeBancoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(username='admin_restricoes', perfil='admin')
+
+    def test_contribuicao_com_valor_nao_positivo_falha_no_banco(self):
+        for valor in ['0.00', '-0.01']:
+            with (
+                self.subTest(valor=valor),
+                self.assertRaises(IntegrityError),
+                transaction.atomic(),
+            ):
+                criar_contribuicao(self.admin, valor=valor)
+
+    def test_despesa_com_valor_nao_positivo_falha_no_banco(self):
+        for valor in ['0.00', '-0.01']:
+            with (
+                self.subTest(valor=valor),
+                self.assertRaises(IntegrityError),
+                transaction.atomic(),
+            ):
+                criar_despesa(self.admin, valor=valor)
+
+    def test_save_de_contribuicao_com_valor_invalido_falha_no_banco(self):
+        contribuicao = criar_contribuicao(self.admin)
+        contribuicao.valor = Decimal('0.00')
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            contribuicao.save(update_fields=['valor'])
+
+    def test_save_de_despesa_com_valor_invalido_falha_no_banco(self):
+        despesa = criar_despesa(self.admin)
+        despesa.valor = Decimal('-1.00')
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            despesa.save(update_fields=['valor'])
+
+    def test_projeto_com_orcamento_negativo_falha_no_banco(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Projeto.objects.create(
+                nome='Projeto Negativo', orcamento_previsto=Decimal('-0.01'),
+            )
+
+    def test_valores_validos_continuam_salvando(self):
+        contribuicao = criar_contribuicao(self.admin, valor='0.01')
+        despesa = criar_despesa(self.admin, valor='0.01')
+        projeto_zero = Projeto.objects.create(
+            nome='Projeto Orçamento Zero', orcamento_previsto=Decimal('0.00'),
+        )
+        projeto_nulo = Projeto.objects.create(nome='Projeto Sem Orçamento')
+
+        self.assertEqual(contribuicao.valor, Decimal('0.01'))
+        self.assertEqual(despesa.valor, Decimal('0.01'))
+        self.assertEqual(projeto_zero.orcamento_previsto, Decimal('0.00'))
+        self.assertIsNone(projeto_nulo.orcamento_previsto)
 
 
 class AuditoriaFinanceiraTests(TestCase):

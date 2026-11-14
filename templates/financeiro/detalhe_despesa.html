@@ -14,15 +14,13 @@
         <h1>Despesa</h1>
     </div>
     <div class="d-flex gap-2">
-        {% if request.user.pode_gerenciar_financeiro %}
+        {% if request.user.pode_gerenciar_financeiro and despesa.status != 'cancelado' %}
         <a href="{% url 'editar_despesa' despesa.pk %}" class="btn btn-outline-primary">
             <i class="bi bi-pencil me-1"></i> Editar
         </a>
-        {% if despesa.status != 'cancelado' %}
         <a href="#cancelar-despesa" class="btn btn-outline-danger">
             <i class="bi bi-x-circle me-1"></i> Cancelar
         </a>
-        {% endif %}
         {% endif %}
         <a href="{% url 'lista_despesas' %}" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Voltar

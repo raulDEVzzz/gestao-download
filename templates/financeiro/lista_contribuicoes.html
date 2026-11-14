@@ -106,7 +106,7 @@
                         <a href="{% url 'detalhe_contribuicao' contribuicao.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
                             <i class="bi bi-eye"></i>
                         </a>
-                        {% if request.user.pode_gerenciar_financeiro %}
+                        {% if request.user.pode_gerenciar_financeiro and contribuicao.status != 'cancelado' %}
                         <a href="{% url 'editar_contribuicao' contribuicao.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
                             <i class="bi bi-pencil"></i>
                         </a>

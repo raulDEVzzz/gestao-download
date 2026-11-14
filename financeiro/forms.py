@@ -17,6 +17,15 @@ class ValorField(forms.DecimalField):
         return super().to_python(value)
 
 
+def _remover_status_cancelado(form):
+    """Impede definir ``cancelado`` pelo formulário; só o fluxo auditado cancela."""
+    campo_status = form.fields.get('status')
+    if campo_status is not None:
+        campo_status.choices = [
+            opcao for opcao in campo_status.choices if opcao[0] != 'cancelado'
+        ]
+
+
 class ProjetoForm(forms.ModelForm):
     orcamento_previsto = ValorField(
         required=False, max_digits=12, decimal_places=2, min_value=Decimal('0.00'),
@@ -70,6 +79,7 @@ class ContribuicaoForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['data'].input_formats = ['%Y-%m-%d', '%d/%m/%Y']
+        _remover_status_cancelado(self)
 
 
 class DespesaForm(forms.ModelForm):
@@ -98,6 +108,7 @@ class DespesaForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['data'].input_formats = ['%Y-%m-%d', '%d/%m/%Y']
+        _remover_status_cancelado(self)
 
 
 class CancelamentoForm(forms.Form):

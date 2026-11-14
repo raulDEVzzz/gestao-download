@@ -105,7 +105,7 @@
                         <a href="{% url 'detalhe_despesa' despesa.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
                             <i class="bi bi-eye"></i>
                         </a>
-                        {% if request.user.pode_gerenciar_financeiro %}
+                        {% if request.user.pode_gerenciar_financeiro and despesa.status != 'cancelado' %}
                         <a href="{% url 'editar_despesa' despesa.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
                             <i class="bi bi-pencil"></i>
                         </a>
