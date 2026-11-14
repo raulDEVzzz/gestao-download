@@ -1,12 +1,20 @@
+import importlib
+import os
 import re
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import quote
 
 from django.conf import settings
-from django.test import SimpleTestCase, TestCase
+from django.core.exceptions import ImproperlyConfigured
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from usuarios.models import Usuario
 
+from . import settings as project_settings
+from .apps import registrar_diagnostico_inicial
 from .texto import normalizar_texto
 
 
@@ -40,3 +48,196 @@ class PaginasBasicasTests(TestCase):
     def test_dashboard_renderiza(self):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(reverse('dashboard')).status_code, 200)
+
+
+@contextmanager
+def configuracao_recarregada(**variaveis):
+    """Recarrega core.settings com ambiente isolado e restaura o estado original."""
+    estado_original = dict(project_settings.__dict__)
+    try:
+        with patch.dict(os.environ, variaveis, clear=True), patch('dotenv.load_dotenv'):
+            importlib.reload(project_settings)
+            yield project_settings
+    finally:
+        project_settings.__dict__.clear()
+        project_settings.__dict__.update(estado_original)
+
+
+def ambiente_producao(**extras):
+    ambiente = {
+        'DEBUG': 'False',
+        'SECRET_KEY': 'chave-de-teste-segura-com-mais-de-50-caracteres-para-producao',
+        'ALLOWED_HOSTS': 'example.com',
+    }
+    ambiente.update(extras)
+    return ambiente
+
+
+class DatabaseUrlTests(SimpleTestCase):
+    def test_decodifica_usuario_senha_e_nome_do_banco(self):
+        senha = 'p@ss:word%'
+        url = (
+            f'postgresql://us%40rio:{quote(senha, safe="")}'
+            '@db.example:5433/banco%20teste'
+        )
+
+        config = project_settings.parse_database_url(url)
+
+        self.assertEqual(config['ENGINE'], 'django.db.backends.postgresql')
+        self.assertEqual(config['USER'], 'us@rio')
+        self.assertEqual(config['PASSWORD'], senha)
+        self.assertEqual(config['NAME'], 'banco teste')
+        self.assertEqual(config['HOST'], 'db.example')
+        self.assertEqual(config['PORT'], 5433)
+
+    def test_porta_padrao_do_postgresql(self):
+        config = project_settings.parse_database_url(
+            'postgresql://usuario:senha@host/banco',
+        )
+        self.assertEqual(config['PORT'], 5432)
+
+    def test_url_sem_credenciais_preserva_none(self):
+        config = project_settings.parse_database_url('postgresql://host/banco')
+        self.assertIsNone(config['USER'])
+        self.assertIsNone(config['PASSWORD'])
+
+
+class BancoDeDadosProducaoTests(SimpleTestCase):
+    def test_debug_true_usa_sqlite_sem_database_url(self):
+        with configuracao_recarregada(DEBUG='True'):
+            self.assertEqual(
+                project_settings.DATABASES['default']['ENGINE'],
+                'django.db.backends.sqlite3',
+            )
+
+    def test_debug_false_sem_database_url_falha(self):
+        with (
+            self.assertRaisesMessage(ImproperlyConfigured, 'DATABASE_URL'),
+            configuracao_recarregada(**ambiente_producao()),
+        ):
+            pass
+
+    def test_debug_false_com_allow_sqlite_usa_sqlite(self):
+        with configuracao_recarregada(**ambiente_producao(ALLOW_SQLITE='True')):
+            self.assertTrue(project_settings.ALLOW_SQLITE)
+            self.assertEqual(
+                project_settings.DATABASES['default']['ENGINE'],
+                'django.db.backends.sqlite3',
+            )
+
+    def test_debug_false_com_database_url_usa_postgresql(self):
+        with configuracao_recarregada(
+            **ambiente_producao(
+                DATABASE_URL='postgresql://usuario:senha@host/banco',
+            )
+        ):
+            self.assertEqual(
+                project_settings.DATABASES['default']['ENGINE'],
+                'django.db.backends.postgresql',
+            )
+            self.assertEqual(project_settings.DATABASES['default']['NAME'], 'banco')
+
+    def test_recarga_restaura_ambiente_e_configuracao(self):
+        ambiente_original = dict(os.environ)
+        debug_original = project_settings.DEBUG
+        databases_original = project_settings.DATABASES
+
+        with configuracao_recarregada(DEBUG='True'):
+            self.assertTrue(project_settings.DEBUG)
+
+        self.assertEqual(dict(os.environ), ambiente_original)
+        self.assertEqual(project_settings.DEBUG, debug_original)
+        self.assertIs(project_settings.DATABASES, databases_original)
+
+
+class HstsTests(SimpleTestCase):
+    def test_redirect_desligado_define_hsts_zero(self):
+        with configuracao_recarregada(
+            **ambiente_producao(
+                ALLOW_SQLITE='True',
+                SECURE_SSL_REDIRECT='False',
+            )
+        ):
+            self.assertFalse(project_settings.SECURE_SSL_REDIRECT)
+            self.assertEqual(project_settings.SECURE_HSTS_SECONDS, 0)
+
+    def test_redirect_ligado_mantem_hsts_de_um_ano(self):
+        with configuracao_recarregada(
+            **ambiente_producao(
+                ALLOW_SQLITE='True',
+                SECURE_SSL_REDIRECT='True',
+            )
+        ):
+            self.assertTrue(project_settings.SECURE_SSL_REDIRECT)
+            self.assertEqual(project_settings.SECURE_HSTS_SECONDS, 31536000)
+
+    def test_debug_mantem_hsts_zero(self):
+        with configuracao_recarregada(DEBUG='True', SECURE_SSL_REDIRECT='True'):
+            self.assertEqual(project_settings.SECURE_HSTS_SECONDS, 0)
+
+    def test_valor_explicito_de_hsts_prevalece(self):
+        with configuracao_recarregada(
+            **ambiente_producao(
+                ALLOW_SQLITE='True',
+                SECURE_SSL_REDIRECT='False',
+                SECURE_HSTS_SECONDS='600',
+            )
+        ):
+            self.assertEqual(project_settings.SECURE_HSTS_SECONDS, 600)
+
+
+class DiagnosticoStartupTests(SimpleTestCase):
+    @override_settings(
+        DEBUG=False,
+        ACESSO_RESTRITO_ATIVO=False,
+        DATABASES={
+            'default': {
+                'ENGINE': 'django.db.backends.postgresql',
+                'NAME': 'gestao',
+                'USER': 'usuario_secreto',
+                'PASSWORD': 'senha_secreta',
+            }
+        },
+    )
+    def test_registra_backend_sem_credenciais_e_avisa_desativacao(self):
+        with self.assertLogs('django.startup', level='INFO') as logs:
+            registrar_diagnostico_inicial()
+
+        texto = '\n'.join(logs.output)
+        self.assertIn('postgresql', texto)
+        self.assertIn('gestao', texto)
+        self.assertNotIn('usuario_secreto', texto)
+        self.assertNotIn('senha_secreta', texto)
+        self.assertIn('restrição de horário está desativada', texto)
+
+    @override_settings(
+        DEBUG=False,
+        ACESSO_RESTRITO_ATIVO=True,
+        DATABASES={
+            'default': {
+                'ENGINE': 'django.db.backends.sqlite3',
+                'NAME': 'db.sqlite3',
+            }
+        },
+    )
+    def test_nao_avisa_quando_restricao_esta_ativa(self):
+        with self.assertLogs('django.startup', level='INFO') as logs:
+            registrar_diagnostico_inicial()
+
+        self.assertFalse(any('desativada' in linha for linha in logs.output))
+
+    @override_settings(
+        DEBUG=True,
+        ACESSO_RESTRITO_ATIVO=False,
+        DATABASES={
+            'default': {
+                'ENGINE': 'django.db.backends.sqlite3',
+                'NAME': 'db.sqlite3',
+            }
+        },
+    )
+    def test_nao_avisa_em_debug(self):
+        with self.assertLogs('django.startup', level='INFO') as logs:
+            registrar_diagnostico_inicial()
+
+        self.assertFalse(any('desativada' in linha for linha in logs.output))

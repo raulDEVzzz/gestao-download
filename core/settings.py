@@ -1,6 +1,8 @@
 import os
 import secrets
+import urllib.parse
 from pathlib import Path
+
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -47,7 +49,12 @@ if not DEBUG and '*' in ALLOWED_HOSTS:
 SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', not DEBUG)
 SESSION_COOKIE_SECURE = env_bool('SESSION_COOKIE_SECURE', not DEBUG)
 CSRF_COOKIE_SECURE = env_bool('CSRF_COOKIE_SECURE', not DEBUG)
-SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '31536000' if not DEBUG else '0'))
+SECURE_HSTS_SECONDS = int(
+    os.getenv(
+        'SECURE_HSTS_SECONDS',
+        '31536000' if (not DEBUG and SECURE_SSL_REDIRECT) else '0',
+    )
+)
 if SECURE_HSTS_SECONDS < 0:
     raise ImproperlyConfigured('SECURE_HSTS_SECONDS não pode ser negativo.')
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', False)
@@ -55,7 +62,31 @@ SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', False)
 if env_bool('USE_X_FORWARDED_PROTO', False):
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
+# Garante visibilidade dos diagnósticos de startup também com DEBUG=False,
+# quando o handler padrão do Django fica restrito a DEBUG=True.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'startup': {'format': '[{levelname}] {message}', 'style': '{'},
+    },
+    'handlers': {
+        'startup': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'startup',
+        },
+    },
+    'loggers': {
+        'django.startup': {
+            'handlers': ['startup'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
+
 INSTALLED_APPS = [
+    'core.apps.CoreConfig',
     'core.apps.GestaoAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -106,30 +137,46 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'core.wsgi.application'
 
-# Banco de dados: usa PostgreSQL se DATABASE_URL estiver configurado, senão SQLite
-DATABASE_URL = os.getenv('DATABASE_URL', '')
+# Banco de dados: usa PostgreSQL se DATABASE_URL estiver configurado, senão SQLite.
+# Em produção (DEBUG=False), exige DATABASE_URL ou ALLOW_SQLITE=True explícito.
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+ALLOW_SQLITE = env_bool('ALLOW_SQLITE', False)
+
+
+def parse_database_url(valor):
+    """Converte a DATABASE_URL em configuração do Django.
+
+    Usuário, senha e nome do banco são decodificados com ``unquote`` para que
+    credenciais com caracteres especiais codificados na URL (``%40`` para ``@``,
+    ``%3A`` para ``:``, ``%25`` para ``%``) cheguem corretamente ao driver.
+    """
+    url = urllib.parse.urlparse(valor)
+    usuario = url.username
+    senha = url.password
+    return {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': urllib.parse.unquote(url.path[1:]),
+        'USER': urllib.parse.unquote(usuario) if usuario is not None else None,
+        'PASSWORD': urllib.parse.unquote(senha) if senha is not None else None,
+        'HOST': url.hostname,
+        'PORT': url.port or 5432,
+        'OPTIONS': {'sslmode': 'require'},
+    }
+
 
 if DATABASE_URL:
-    import urllib.parse
-    url = urllib.parse.urlparse(DATABASE_URL)
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': url.path[1:],
-            'USER': url.username,
-            'PASSWORD': url.password,
-            'HOST': url.hostname,
-            'PORT': url.port or 5432,
-            'OPTIONS': {'sslmode': 'require'},
-        }
-    }
-else:
+    DATABASES = {'default': parse_database_url(DATABASE_URL)}
+elif DEBUG or ALLOW_SQLITE:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': BASE_DIR / 'db.sqlite3',
         }
     }
+else:
+    raise ImproperlyConfigured(
+        'Defina DATABASE_URL em produção ou ALLOW_SQLITE=True para usar SQLite explicitamente.'
+    )
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
