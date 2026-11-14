@@ -5,11 +5,13 @@ from datetime import date
 from io import BytesIO
 from zipfile import ZipFile
 
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
+from auditoria.models import LogAuditoria
 from pacientes.models import Paciente
 from usuarios.models import Usuario
+
 from .models import Prontuario
 
 
@@ -132,10 +134,54 @@ class RelatoriosTests(TestCase):
 
     def test_sem_paciente_invalido(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), {'formato': 'pdf'})
+        response = self.client.post(reverse('relatorios_prontuarios'), {'formato': 'pdf'})
         self.assertEqual(response.status_code, 200)
         self.assertIn('paciente', response.context['form'].errors)
         self.assertNotIn('Content-Disposition', response)
+
+    def test_get_nao_gera_relatorio_mesmo_com_filtros(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('relatorios_prontuarios'), self.params())
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('Content-Disposition', response)
+        self.assertFalse(response.context['form'].is_bound)
+        self.assertFalse(
+            LogAuditoria.objects.filter(
+                acao=LogAuditoria.ACAO_RELATORIO_GERADO,
+            ).exists()
+        )
+
+    def test_post_exige_csrf_e_gera_arquivo_sem_dados_na_url(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.admin)
+
+        sem_token = client.post(reverse('relatorios_prontuarios'), self.params())
+        self.assertEqual(sem_token.status_code, 403)
+
+        pagina = client.get(reverse('relatorios_prontuarios'))
+        self.assertContains(pagina, 'method="post"')
+        self.assertContains(pagina, 'csrfmiddlewaretoken')
+        token = pagina.context['csrf_token']
+
+        resposta = client.post(
+            reverse('relatorios_prontuarios'),
+            {**self.params(), 'csrfmiddlewaretoken': str(token)},
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertTrue(resposta.content.startswith(b'%PDF'))
+        self.assertEqual(resposta['Cache-Control'], 'private, no-store')
+        self.assertNotIn('Location', resposta)
+
+    def test_post_invalido_reexibe_formulario_com_dados_sem_redirecionar(self):
+        self.client.force_login(self.admin)
+        dados = self.params(inicio='2026-02-01', fim='2026-01-01')
+        resposta = self.client.post(reverse('relatorios_prontuarios'), dados)
+        self.assertEqual(resposta.status_code, 200)
+        self.assertNotIn('Location', resposta)
+        self.assertTrue(resposta.context['form'].is_bound)
+        self.assertEqual(resposta.context['form'].data['inicio'], '2026-02-01')
+        self.assertIn('fim', resposta.context['form'].errors)
+        self.assertNotIn('Content-Disposition', resposta)
 
     def test_paciente_sem_prontuario_rejeitado_no_post(self):
         self.client.force_login(self.prof1)
@@ -148,7 +194,7 @@ class RelatoriosTests(TestCase):
 
     def test_profissional_nao_gera_de_paciente_nao_vinculado(self):
         self.client.force_login(self.prof1)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params(paciente=self.outro.pk))
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params(paciente=self.outro.pk))
         self.assertEqual(response.status_code, 200)
         self.assertIn('paciente', response.context['form'].errors)
         self.assertNotIn('Content-Disposition', response)
@@ -156,7 +202,7 @@ class RelatoriosTests(TestCase):
 
     def test_admin_gera_de_qualquer_paciente_atendido(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params(paciente=self.outro.pk))
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params(paciente=self.outro.pk))
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content.startswith(b'%PDF'))
         self.assertIn('SEGREDO_OCULTO', texto_pdf(response.content))
@@ -164,7 +210,7 @@ class RelatoriosTests(TestCase):
     def test_dois_profissionais_trazem_os_dois_e_excluem_o_terceiro(self):
         self.client.force_login(self.admin)
         for formato in ['pdf', 'docx']:
-            response = self.client.get(reverse('relatorios_prontuarios'), self.params(
+            response = self.client.post(reverse('relatorios_prontuarios'), self.params(
                 formato=formato, profissional=[self.prof1.pk, self.prof2.pk],
             ))
             self.assertEqual(response.status_code, 200)
@@ -176,7 +222,7 @@ class RelatoriosTests(TestCase):
 
     def test_sem_selecao_inclui_todos_os_profissionais(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params())
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params())
         texto = texto_pdf(response.content)
         for marcador in ['TEXTO_PROF1', 'TEXTO_PROF2', 'TEXTO_PROF3']:
             self.assertIn(marcador, texto)
@@ -184,7 +230,7 @@ class RelatoriosTests(TestCase):
 
     def test_pdf_cabecalho_entidade_identificacao_e_rodape(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params())
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params())
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content.startswith(b'%PDF'))
         texto = texto_pdf(response.content)
@@ -201,7 +247,7 @@ class RelatoriosTests(TestCase):
     def test_pdf_e_docx_incluem_queixa_principal(self):
         self.client.force_login(self.admin)
         for formato in ['pdf', 'docx']:
-            response = self.client.get(reverse('relatorios_prontuarios'), self.params(formato=formato))
+            response = self.client.post(reverse('relatorios_prontuarios'), self.params(formato=formato))
             self.assertEqual(response.status_code, 200)
             texto = texto_pdf(response.content) if formato == 'pdf' else texto_docx(response.content)
             self.assertIn('Queixa principal', texto)
@@ -234,7 +280,7 @@ class RelatoriosTests(TestCase):
 
     def test_docx_cabecalho_entidade_logo_e_rodape(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params(formato='docx'))
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params(formato='docx'))
         self.assertEqual(response.status_code, 200)
         texto = texto_docx(response.content)
         for valor in ['Entidade Teste', '00.000.000/0001-00', 'Rua Teste, 1', '(00) 0000-0000', 'contato@teste.org']:
@@ -246,6 +292,7 @@ class RelatoriosTests(TestCase):
 
     def test_logo_padrao_dos_relatorios_e_copia_recortada(self):
         from PIL import Image
+
         from .relatorios import _logo_path
 
         caminho = _logo_path()
@@ -256,13 +303,13 @@ class RelatoriosTests(TestCase):
 
     def test_pdf_cabecalho_inclui_logo(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params())
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params())
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'/Image', response.content)
 
     def test_docx_cabecalho_usa_tabela_sem_bordas_e_logo_2_5_cm(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params(formato='docx'))
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params(formato='docx'))
         self.assertEqual(response.status_code, 200)
         xml = texto_docx(response.content)
         self.assertIn('<w:tbl>', xml)
@@ -273,16 +320,16 @@ class RelatoriosTests(TestCase):
         self.client.force_login(self.admin)
         with override_settings(ENTIDADE_LOGO='static/img/nao-existe.png'):
             for formato, assinatura in [('pdf', b'%PDF'), ('docx', b'PK')]:
-                response = self.client.get(reverse('relatorios_prontuarios'), self.params(formato=formato))
+                response = self.client.post(reverse('relatorios_prontuarios'), self.params(formato=formato))
                 self.assertEqual(response.status_code, 200)
                 self.assertTrue(response.content.startswith(assinatura))
-            response = self.client.get(reverse('relatorios_prontuarios'), self.params(formato='docx'))
+            response = self.client.post(reverse('relatorios_prontuarios'), self.params(formato='docx'))
             self.assertFalse(any(nome.startswith('word/media/') for nome in partes_docx(response.content)))
 
     def test_csv_e_odt_rejeitados(self):
         self.client.force_login(self.admin)
         for formato in ['csv', 'odf', 'odt']:
-            response = self.client.get(reverse('relatorios_prontuarios'), self.params(formato=formato))
+            response = self.client.post(reverse('relatorios_prontuarios'), self.params(formato=formato))
             self.assertEqual(response.status_code, 200)
             self.assertIn('formato', response.context['form'].errors)
             self.assertNotIn('Content-Disposition', response)
@@ -293,15 +340,14 @@ class RelatoriosTests(TestCase):
 
     def test_recepcao_gera_relatorios(self):
         self.client.force_login(self.recepcao)
-        for metodo in [self.client.get, self.client.post]:
-            resposta = metodo(reverse('relatorios_prontuarios'), self.params())
-            self.assertEqual(resposta.status_code, 200)
-            self.assertTrue(resposta.content.startswith(b'%PDF'))
-            self.assertIn('attachment;', resposta['Content-Disposition'])
+        resposta = self.client.post(reverse('relatorios_prontuarios'), self.params())
+        self.assertEqual(resposta.status_code, 200)
+        self.assertTrue(resposta.content.startswith(b'%PDF'))
+        self.assertIn('attachment;', resposta['Content-Disposition'])
 
     def test_pdf_separa_cada_consulta_com_cabecalho(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params())
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params())
         texto = texto_visivel_pdf(response.content)
         self.assertEqual(texto.count('Consulta —'), 3)
         for valor in [
@@ -319,7 +365,7 @@ class RelatoriosTests(TestCase):
         from docx import Document
 
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params(formato='docx'))
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params(formato='docx'))
         documento = Document(BytesIO(response.content))
         textos = [paragrafo.text for paragrafo in documento.paragraphs]
         self.assertEqual(sum('Consulta —' in texto for texto in textos), 3)
@@ -337,7 +383,7 @@ class RelatoriosTests(TestCase):
 
     def test_periodo_invertido_invalido(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params(
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params(
             inicio='2026-02-01', fim='2026-01-01',
         ))
         self.assertEqual(response.status_code, 200)
@@ -346,7 +392,7 @@ class RelatoriosTests(TestCase):
 
     def test_periodo_filtra_registros(self):
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), self.params(inicio='2026-01-02'))
+        response = self.client.post(reverse('relatorios_prontuarios'), self.params(inicio='2026-01-02'))
         texto = texto_pdf(response.content)
         self.assertNotIn('TEXTO_PROF1', texto)
         self.assertIn('TEXTO_PROF2', texto)
@@ -361,7 +407,7 @@ class RelatoriosTests(TestCase):
         )
         self.client.force_login(self.admin)
         for formato in ['pdf', 'docx']:
-            response = self.client.get(reverse('relatorios_prontuarios'), self.params(
+            response = self.client.post(reverse('relatorios_prontuarios'), self.params(
                 formato=formato, paciente=paciente.pk,
             ))
             disposicao = response['Content-Disposition']
@@ -373,7 +419,7 @@ class RelatoriosTests(TestCase):
     def test_profissional_inativo_fora_das_opcoes(self):
         Usuario.objects.filter(pk=self.prof2.pk).update(ativo=False)
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), {'paciente': self.paciente.pk})
+        response = self.client.post(reverse('relatorios_prontuarios'), {'paciente': self.paciente.pk})
         queryset = response.context['form'].fields['profissional'].queryset
         self.assertIn(self.prof1, queryset)
         self.assertIn(self.prof3, queryset)
@@ -382,7 +428,7 @@ class RelatoriosTests(TestCase):
     def test_profissional_com_is_active_falso_fora_das_opcoes(self):
         Usuario.objects.filter(pk=self.prof2.pk).update(is_active=False)
         self.client.force_login(self.admin)
-        response = self.client.get(reverse('relatorios_prontuarios'), {'paciente': self.paciente.pk})
+        response = self.client.post(reverse('relatorios_prontuarios'), {'paciente': self.paciente.pk})
         queryset = response.context['form'].fields['profissional'].queryset
         self.assertIn(self.prof1, queryset)
         self.assertIn(self.prof3, queryset)

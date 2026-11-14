@@ -158,6 +158,14 @@ class ParceiroCrudTests(TestCase):
             resposta = self.client.get(reverse('lista_parceiros'), {'q': termo})
             self.assertContains(resposta, 'Instituto João')
 
+    def test_paginacao_preserva_filtro_de_tipo(self):
+        for numero in range(13):
+            Parceiro.objects.create(**dados_parceiro(
+                nome=f'Empresa Paginada {numero}', tipo='empresa', documento='',
+            ))
+        resposta = self.client.get(reverse('lista_parceiros'), {'tipo': 'empresa'})
+        self.assertContains(resposta, 'tipo=empresa&amp;page=2')
+
 
 class ParceiroDocumentoTests(TestCase):
     def test_documento_duplicado_rejeitado(self):

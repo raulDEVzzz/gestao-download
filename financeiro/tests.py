@@ -567,6 +567,66 @@ class CrudFinanceiroTests(TestCase):
         self.assertContains(resposta, 'R$ 80,00')
         self.assertNotContains(resposta, 'R$ 50,00')
 
+    def test_paginacao_de_contribuicoes_preserva_filtros(self):
+        for numero in range(16):
+            criar_contribuicao(
+                self.admin, parceiro=self.parceiro, projeto=None,
+                doador_nome=f'Doador {numero}', valor='10.00',
+                data='2026-01-10', status='recebido',
+            )
+        resposta = self.client.get(reverse('lista_contribuicoes'), {'status': 'recebido'})
+        self.assertContains(resposta, 'status=recebido&amp;page=2')
+
+    def test_paginacao_de_despesas_preserva_filtros(self):
+        for numero in range(16):
+            criar_despesa(
+                self.admin, descricao=f'Despesa {numero}', projeto=None,
+                valor='10.00', data='2026-01-10', categoria='material', status='pago',
+            )
+        resposta = self.client.get(reverse('lista_despesas'), {'categoria': 'material'})
+        self.assertContains(resposta, 'categoria=material&amp;page=2')
+
+    def test_criar_contribuicao_preseleciona_projeto_ativo(self):
+        projeto = Projeto.objects.create(nome='Projeto Inicial', status='ativo')
+        resposta = self.client.get(reverse('criar_contribuicao'), {'projeto': projeto.pk})
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta.context['form']['projeto'].value(), projeto.pk)
+
+    def test_criar_despesa_preseleciona_projeto_ativo(self):
+        projeto = Projeto.objects.create(nome='Projeto Inicial Despesa', status='ativo')
+        resposta = self.client.get(reverse('criar_despesa'), {'projeto': projeto.pk})
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta.context['form']['projeto'].value(), projeto.pk)
+
+    def test_projeto_inicial_invalido_ou_inativo_e_ignorado(self):
+        inativo = Projeto.objects.create(
+            nome='Projeto Inativo', status='ativo', ativo=False,
+        )
+        for rota in ['criar_contribuicao', 'criar_despesa']:
+            for valor in ['abc', '999999', inativo.pk]:
+                with self.subTest(rota=rota, valor=valor):
+                    resposta = self.client.get(reverse(rota), {'projeto': valor})
+                    self.assertEqual(resposta.status_code, 200)
+                    self.assertIsNone(resposta.context['form']['projeto'].value())
+
+    def test_post_prevalece_sobre_projeto_da_query_string(self):
+        projeto_query = Projeto.objects.create(nome='Projeto da URL', status='ativo')
+        projeto_post = Projeto.objects.create(nome='Projeto do POST', status='ativo')
+
+        resposta = self.client.post(
+            reverse('criar_contribuicao') + f'?projeto={projeto_query.pk}',
+            dados_contribuicao(projeto=projeto_post.pk),
+        )
+        self.assertEqual(resposta.status_code, 302)
+        self.assertEqual(Contribuicao.objects.get().projeto, projeto_post)
+
+        resposta = self.client.post(
+            reverse('criar_despesa') + f'?projeto={projeto_query.pk}',
+            dados_despesa(projeto=projeto_post.pk),
+        )
+        self.assertEqual(resposta.status_code, 302)
+        self.assertEqual(Despesa.objects.get().projeto, projeto_post)
+
     def test_detalhe_do_parceiro_lista_contribuicoes(self):
         projeto = Projeto.objects.create(nome='Projeto do Parceiro', status='ativo')
         criar_contribuicao(self.admin, parceiro=self.parceiro, doador_nome='', projeto=projeto, valor='321.00')

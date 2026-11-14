@@ -4,11 +4,12 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.utils.text import slugify
 
-from pacientes.permissoes import exigir_pode_gerar_relatorios
-from usuarios import seguranca
-from core import acesso
 from auditoria.models import LogAuditoria
 from auditoria.services import registrar as registrar_log
+from core import acesso
+from pacientes.permissoes import exigir_pode_gerar_relatorios
+from usuarios import seguranca
+
 from .forms_relatorios import FiltroRelatorio
 from .models import Prontuario
 from .relatorios import gerar_docx, gerar_pdf
@@ -25,9 +26,17 @@ def relatorios_prontuarios(request):
             'horario_fim': fim,
         }, status=403)
     exigir_pode_gerar_relatorios(request.user)
-    dados = request.POST if request.method == 'POST' else request.GET
-    form = FiltroRelatorio(dados or None, user=request.user)
-    if not form.is_bound or not form.is_valid():
+    if request.method != 'POST':
+        return render(
+            request,
+            'prontuarios/relatorios.html',
+            {'form': FiltroRelatorio(user=request.user)},
+        )
+
+    # request.POST é um QueryDict: o campo múltiplo de profissionais é lido
+    # via request.POST.getlist('profissional') pelo ModelMultipleChoiceField.
+    form = FiltroRelatorio(request.POST, user=request.user)
+    if not form.is_valid():
         return render(request, 'prontuarios/relatorios.html', {'form': form})
 
     filtros = form.cleaned_data

@@ -102,7 +102,7 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-cash-coin me-2"></i>Contribuições</span>
                 {% if request.user.pode_gerenciar_financeiro %}
-                <a href="{% url 'criar_contribuicao' %}" class="btn btn-sm btn-outline-primary">Nova</a>
+                <a href="{% url 'criar_contribuicao' %}?projeto={{ projeto.pk }}" class="btn btn-sm btn-outline-primary">Nova</a>
                 {% endif %}
             </div>
             <div class="card-body p-0 table-responsive">
@@ -127,7 +127,7 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-receipt me-2"></i>Despesas</span>
                 {% if request.user.pode_gerenciar_financeiro %}
-                <a href="{% url 'criar_despesa' %}" class="btn btn-sm btn-outline-primary">Nova</a>
+                <a href="{% url 'criar_despesa' %}?projeto={{ projeto.pk }}" class="btn btn-sm btn-outline-primary">Nova</a>
                 {% endif %}
             </div>
             <div class="card-body p-0 table-responsive">

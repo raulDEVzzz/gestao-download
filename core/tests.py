@@ -34,6 +34,17 @@ class RecursosLocaisTests(SimpleTestCase):
                 self.assertIsNone(padrao.search(caminho.read_text(encoding='utf-8')))
 
 
+class MensagensTests(TestCase):
+    def test_messages_error_renderiza_alert_danger(self):
+        resposta = self.client.post(reverse('login'), {
+            'username': 'usuario_inexistente_g02',
+            'password': 'senha-incorreta',
+        })
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'alert-danger')
+        self.assertNotContains(resposta, 'alert-error')
+
+
 class PaginasBasicasTests(TestCase):
     @classmethod
     def setUpTestData(cls):

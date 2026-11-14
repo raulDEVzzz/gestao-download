@@ -3,6 +3,7 @@ import secrets
 import urllib.parse
 from pathlib import Path
 
+from django.contrib.messages import constants as message_constants
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -83,6 +84,10 @@ LOGGING = {
             'propagate': False,
         },
     },
+}
+
+MESSAGE_TAGS = {
+    message_constants.ERROR: 'danger',
 }
 
 INSTALLED_APPS = [

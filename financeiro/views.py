@@ -43,6 +43,16 @@ def _periodo(request):
     return inicio, fim
 
 
+def _projeto_inicial(request):
+    """Projeto ativo informado na query string, apenas em requisições GET."""
+    if request.method != 'GET':
+        return None
+    projeto_id = _inteiro(request.GET.get('projeto'))
+    if not projeto_id:
+        return None
+    return Projeto.objects.filter(pk=projeto_id, ativo=True).first()
+
+
 CAMPOS_AUDITADOS_PROJETO = (
     'nome', 'descricao', 'data_inicio', 'data_fim',
     'orcamento_previsto', 'status', 'parceiros',
@@ -309,7 +319,11 @@ def lista_contribuicoes(request):
 @login_required
 def criar_contribuicao(request):
     _exigir_gerenciar_financeiro(request.user)
-    form = ContribuicaoForm(request.POST or None)
+    projeto_inicial = _projeto_inicial(request)
+    form = ContribuicaoForm(
+        request.POST or None,
+        initial={'projeto': projeto_inicial.pk} if projeto_inicial else None,
+    )
     if request.method == 'POST' and form.is_valid():
         with transaction.atomic():
             form.instance.criado_por = request.user
@@ -433,7 +447,11 @@ def lista_despesas(request):
 @login_required
 def criar_despesa(request):
     _exigir_gerenciar_financeiro(request.user)
-    form = DespesaForm(request.POST or None)
+    projeto_inicial = _projeto_inicial(request)
+    form = DespesaForm(
+        request.POST or None,
+        initial={'projeto': projeto_inicial.pk} if projeto_inicial else None,
+    )
     if request.method == 'POST' and form.is_valid():
         with transaction.atomic():
             form.instance.criado_por = request.user

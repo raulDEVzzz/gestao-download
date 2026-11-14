@@ -8,6 +8,7 @@ from django.urls import reverse
 from auditoria.models import LogAuditoria
 from pacientes.models import Paciente
 from usuarios.models import Usuario
+
 from .models import AnexoProntuario, Prontuario
 
 CONTEUDO_PDF = b'%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n'
@@ -131,7 +132,7 @@ class PermissoesRecepcaoTests(TestCase):
 
         for formato, assinatura in [('pdf', b'%PDF'), ('docx', b'PK')]:
             with self.subTest(formato=formato):
-                resposta = self.client.get(
+                resposta = self.client.post(
                     reverse('relatorios_prontuarios'),
                     {'paciente': self.paciente.pk, 'formato': formato},
                 )
