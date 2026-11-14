@@ -9,6 +9,7 @@ from auditoria.models import LogAuditoria
 from auditoria.services import FalhaAuditoriaObrigatoria
 from usuarios.models import Usuario
 
+from .admin import PacienteAdminForm
 from .forms import PacienteForm
 from .models import Paciente
 
@@ -96,6 +97,105 @@ class EnderecoTests(TestCase):
         paciente = form.save()
         paciente.refresh_from_db()
         self.assertEqual(paciente.cpf, '111.444.777-35')
+
+
+class PacienteAdminFormTests(TestCase):
+    def dados(self, **extras):
+        dados = dict(
+            nome='Paciente Admin',
+            data_nascimento='2010-01-01',
+            sexo='F',
+            telefone='43999999999',
+            nome_responsavel='Responsável Admin',
+            parentesco_responsavel='Mãe',
+            telefone_responsavel='43999999999',
+            ativo='on',
+        )
+        dados.update(extras)
+        return dados
+
+    def test_rejeita_cpf_invalido(self):
+        form = PacienteAdminForm(data=self.dados(cpf='11144477734'))
+        self.assertFalse(form.is_valid())
+        self.assertIn('cpf', form.errors)
+
+    def test_rejeita_data_de_nascimento_futura(self):
+        form = PacienteAdminForm(data=self.dados(data_nascimento='01/01/2999'))
+        self.assertFalse(form.is_valid())
+        self.assertIn('data_nascimento', form.errors)
+
+    def test_cpf_vazio_vira_none_e_permite_dois_pacientes(self):
+        for nome in ['Paciente sem CPF 1', 'Paciente sem CPF 2']:
+            form = PacienteAdminForm(data=self.dados(nome=nome, cpf=''))
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertIsNone(form.cleaned_data['cpf'])
+            paciente = form.save()
+            self.assertIsNone(paciente.cpf)
+
+        self.assertEqual(Paciente.objects.filter(cpf__isnull=True).count(), 2)
+        self.assertFalse(Paciente.objects.filter(cpf='').exists())
+
+
+class PacienteAdminHttpTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.superuser = Usuario.objects.create_superuser(
+            username='superadmin_p01', password='SenhaAdmin2026!', perfil='admin',
+        )
+
+    def setUp(self):
+        self.client.force_login(self.superuser)
+
+    def dados(self, **extras):
+        dados = dict(
+            nome='Paciente pelo Admin',
+            data_nascimento='2010-01-01',
+            sexo='F',
+            telefone='43999999999',
+            nome_responsavel='Responsável Admin',
+            parentesco_responsavel='Mãe',
+            telefone_responsavel='43999999999',
+            ativo='on',
+        )
+        dados.update(extras)
+        return dados
+
+    def test_cadastro_valido_no_admin_funciona(self):
+        resposta = self.client.post(
+            reverse('admin:pacientes_paciente_add'),
+            self.dados(cpf='11144477735'),
+        )
+        self.assertEqual(resposta.status_code, 302)
+        paciente = Paciente.objects.get(nome='Paciente pelo Admin')
+        self.assertEqual(paciente.cpf, '111.444.777-35')
+
+    def test_admin_rejeita_cpf_invalido_e_data_futura(self):
+        resposta = self.client.post(
+            reverse('admin:pacientes_paciente_add'),
+            self.dados(nome='CPF inválido', cpf='11144477734'),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'CPF inválido')
+        self.assertFalse(Paciente.objects.filter(nome='CPF inválido').exists())
+
+        resposta = self.client.post(
+            reverse('admin:pacientes_paciente_add'),
+            self.dados(nome='Data futura', data_nascimento='01/01/2999'),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'data de nascimento não pode ser uma data futura')
+        self.assertFalse(Paciente.objects.filter(nome='Data futura').exists())
+
+    def test_admin_permite_dois_pacientes_sem_cpf(self):
+        for nome in ['Sem CPF Admin 1', 'Sem CPF Admin 2']:
+            resposta = self.client.post(
+                reverse('admin:pacientes_paciente_add'),
+                self.dados(nome=nome, cpf=''),
+            )
+            self.assertEqual(resposta.status_code, 302, nome)
+
+        self.assertEqual(Paciente.objects.filter(cpf__isnull=True).count(), 2)
+        self.assertFalse(Paciente.objects.filter(cpf='').exists())
 
 
 class CadastroObrigatorioTests(TestCase):

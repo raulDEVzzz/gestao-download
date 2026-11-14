@@ -1,15 +1,43 @@
+from datetime import date
+
 from django import forms
 from django.core.files.uploadedfile import UploadedFile
 
 from core.texto import normalizar_telefone
+
 from .arquivos import validar_foto
 from .models import Paciente
 
 
-from datetime import date
+class ValidacoesPacienteMixin:
+    """Validações compartilhadas entre o formulário da aplicação e o admin."""
+
+    def clean_data_nascimento(self):
+        data = self.cleaned_data.get('data_nascimento')
+        if data and data > date.today():
+            raise forms.ValidationError('A data de nascimento não pode ser uma data futura.')
+        return data
+
+    def clean_cpf(self):
+        import re
+        cpf = (self.cleaned_data.get('cpf') or '').strip()
+        if not cpf:
+            return None
+        if not re.fullmatch(r'(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})', cpf):
+            raise forms.ValidationError('Informe um CPF com 11 números.')
+        numeros = re.sub(r'\D', '', cpf)
+        if len(set(numeros)) == 1:
+            raise forms.ValidationError('CPF inválido. Confira os números informados.')
+        for tamanho in (9, 10):
+            soma = sum(int(numeros[i]) * (tamanho + 1 - i) for i in range(tamanho))
+            resto = soma % 11
+            digito = 0 if resto < 2 else 11 - resto
+            if int(numeros[tamanho]) != digito:
+                raise forms.ValidationError('CPF inválido. Confira os números informados.')
+        return f'{numeros[:3]}.{numeros[3:6]}.{numeros[6:9]}-{numeros[9:]}'
 
 
-class PacienteForm(forms.ModelForm):
+class PacienteForm(ValidacoesPacienteMixin, forms.ModelForm):
     estado = forms.ChoiceField(
         label='Estado', required=False,
         choices=[('', 'Selecione')] + [(uf, uf) for uf in
@@ -62,12 +90,6 @@ class PacienteForm(forms.ModelForm):
         if self.instance and self.instance.pk and self.instance.data_nascimento:
             self.initial['data_nascimento'] = self.instance.data_nascimento.strftime('%d/%m/%Y')
 
-    def clean_data_nascimento(self):
-        data = self.cleaned_data.get('data_nascimento')
-        if data and data > date.today():
-            raise forms.ValidationError('A data de nascimento não pode ser uma data futura.')
-        return data
-
     def clean_telefone(self):
         telefone = normalizar_telefone(self.cleaned_data.get('telefone'))
         if not telefone:
@@ -95,21 +117,3 @@ class PacienteForm(forms.ModelForm):
             raise forms.ValidationError('Informe um CEP com 8 números, como 00000-000.')
         numeros = cep.replace('-', '')
         return f'{numeros[:5]}-{numeros[5:]}'
-
-    def clean_cpf(self):
-        import re
-        cpf = (self.cleaned_data.get('cpf') or '').strip()
-        if not cpf:
-            return None
-        if not re.fullmatch(r'(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})', cpf):
-            raise forms.ValidationError('Informe um CPF com 11 números.')
-        numeros = re.sub(r'\D', '', cpf)
-        if len(set(numeros)) == 1:
-            raise forms.ValidationError('CPF inválido. Confira os números informados.')
-        for tamanho in (9, 10):
-            soma = sum(int(numeros[i]) * (tamanho + 1 - i) for i in range(tamanho))
-            resto = soma % 11
-            digito = 0 if resto < 2 else 11 - resto
-            if int(numeros[tamanho]) != digito:
-                raise forms.ValidationError('CPF inválido. Confira os números informados.')
-        return f'{numeros[:3]}.{numeros[3:6]}.{numeros[6:9]}-{numeros[9:]}'

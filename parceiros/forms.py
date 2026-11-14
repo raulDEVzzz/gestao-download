@@ -41,7 +41,7 @@ class ParceiroForm(forms.ModelForm):
                 raise forms.ValidationError('CPF inválido. Confira os números informados.')
             raise forms.ValidationError('CNPJ inválido. Confira os números informados.')
 
-        existentes = Parceiro.objects.filter(documento=documento)
+        existentes = Parceiro.objects.filter(documento__in=[documento, numeros])
         if self.instance.pk:
             existentes = existentes.exclude(pk=self.instance.pk)
         if existentes.exists():

@@ -3,10 +3,11 @@ from django.contrib import admin
 from django.core.files.uploadedfile import UploadedFile
 
 from .arquivos import validar_foto
+from .forms import ValidacoesPacienteMixin
 from .models import Paciente
 
 
-class PacienteAdminForm(forms.ModelForm):
+class PacienteAdminForm(ValidacoesPacienteMixin, forms.ModelForm):
     class Meta:
         model = Paciente
         fields = '__all__'

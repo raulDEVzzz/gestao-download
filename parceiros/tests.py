@@ -7,6 +7,7 @@ from auditoria.models import LogAuditoria
 from auditoria.services import FalhaAuditoriaObrigatoria
 from usuarios.models import Usuario
 
+from .admin import ParceiroAdminForm
 from .forms import ParceiroForm
 from .models import Parceiro
 
@@ -191,6 +192,76 @@ class ParceiroDocumentoTests(TestCase):
         form = ParceiroForm(data=dados_parceiro(documento='52998224725'))
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data['documento'], '529.982.247-25')
+
+
+class ParceiroAdminFormTests(TestCase):
+    def test_normaliza_documento_ao_salvar(self):
+        form = ParceiroAdminForm(data=dados_parceiro(
+            nome='Parceiro Admin', documento='52998224725', ativo='on',
+        ))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['documento'], '529.982.247-25')
+        parceiro = form.save()
+        self.assertEqual(parceiro.documento, '529.982.247-25')
+        self.assertTrue(parceiro.ativo)
+
+    def test_duplicado_com_formatacao_diferente_e_rejeitado(self):
+        Parceiro.objects.create(**dados_parceiro(documento='11.222.333/0001-81'))
+        form = ParceiroAdminForm(data=dados_parceiro(
+            nome='Parceiro Duplicado', documento='11222333000181', ativo='on',
+        ))
+        self.assertFalse(form.is_valid())
+        self.assertIn(
+            'Já existe um parceiro cadastrado com este documento.',
+            form.errors['documento'],
+        )
+
+    def test_duplicado_com_banco_sem_mascara_e_rejeitado(self):
+        parceiro = Parceiro.objects.create(**dados_parceiro(documento='11.222.333/0001-81'))
+        Parceiro.objects.filter(pk=parceiro.pk).update(documento='11222333000181')
+        form = ParceiroAdminForm(data=dados_parceiro(
+            nome='Parceiro Duplicado', documento='11.222.333/0001-81', ativo='on',
+        ))
+        self.assertFalse(form.is_valid())
+        self.assertIn(
+            'Já existe um parceiro cadastrado com este documento.',
+            form.errors['documento'],
+        )
+
+
+class ParceiroAdminHttpTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.superuser = Usuario.objects.create_superuser(
+            username='superadmin_pa01', password='SenhaAdmin2026!', perfil='admin',
+        )
+
+    def setUp(self):
+        self.client.force_login(self.superuser)
+
+    def test_cadastro_valido_no_admin_funciona(self):
+        resposta = self.client.post(
+            reverse('admin:parceiros_parceiro_add'),
+            dados_parceiro(
+                nome='Parceiro pelo Admin', documento='52998224725', ativo='on',
+            ),
+        )
+        self.assertEqual(resposta.status_code, 302)
+        parceiro = Parceiro.objects.get(nome='Parceiro pelo Admin')
+        self.assertEqual(parceiro.documento, '529.982.247-25')
+        self.assertTrue(parceiro.ativo)
+
+    def test_duplicado_com_formatacao_diferente_mostra_erro_amigavel(self):
+        Parceiro.objects.create(**dados_parceiro(documento='11.222.333/0001-81'))
+        resposta = self.client.post(
+            reverse('admin:parceiros_parceiro_add'),
+            dados_parceiro(
+                nome='Parceiro Duplicado', documento='11222333000181', ativo='on',
+            ),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'Já existe um parceiro cadastrado com este documento.')
+        self.assertEqual(Parceiro.objects.count(), 1)
 
 
 class AuditoriaParceiroTests(TestCase):
