@@ -4,12 +4,20 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import TentativaAcesso
 
 MENSAGEM_CREDENCIAIS = 'Usuário ou senha inválidos.'
 MENSAGEM_BLOQUEIO = 'Muitas tentativas de login. Tente novamente em {minutos} minuto(s).'
+JANELA_OBSERVACAO_PADRAO = 24 * 60 * 60
+
+
+def _janela_observacao():
+    return timedelta(
+        seconds=getattr(settings, 'JANELA_OBSERVACAO_FALHAS', JANELA_OBSERVACAO_PADRAO)
+    )
 
 
 def identificador_usuario(username):
@@ -103,6 +111,21 @@ def registrar_falha(escopo, identificador, agora=None):
             escopo=escopo,
             identificador=identificador,
         )
+        bloqueio_vigente = bool(
+            tentativa.bloqueado_ate and tentativa.bloqueado_ate > agora
+        )
+        if (
+            tentativa.ultima_falha
+            and agora - tentativa.ultima_falha > _janela_observacao()
+            and not bloqueio_vigente
+        ):
+            # Falhas fora da janela de observação não podem mais escalar o
+            # bloqueio. O contador é zerado, mas um bloqueio vigente nunca é
+            # removido por este caminho.
+            tentativa.falhas = 0
+            tentativa.bloqueado_ate = None
+        if tentativa.bloqueado_ate and tentativa.bloqueado_ate <= agora:
+            tentativa.bloqueado_ate = None
         tentativa.falhas += 1
         tentativa.ultima_falha = agora
         segundos = _segundos_bloqueio(escopo, tentativa.falhas)
@@ -124,11 +147,29 @@ def registrar_falhas(identificador_usuario_valor, ip, agora=None):
             registrar_falha(TentativaAcesso.ESCOPO_IP, ip, agora=agora)
 
 
-def registrar_sucesso(usuario):
-    TentativaAcesso.objects.filter(
-        escopo=TentativaAcesso.ESCOPO_USUARIO,
-        identificador=identificador_usuario(usuario.username),
-    ).update(falhas=0, bloqueado_ate=None)
+def registrar_sucesso(usuario, ip=None):
+    """Zera as falhas do usuário e alivia em uma unidade o contador do IP.
+
+    O escopo ``ip`` é compartilhado por todos que acessam pela mesma rede
+    (NAT). Zerá-lo no sucesso permitiria que um login válido apagasse o
+    histórico de password spraying originado de outras contas. Reduzir uma
+    falha devolve ao usuário legítimo o peso da própria tentativa sem anular
+    a proteção coletiva.
+    """
+    with transaction.atomic():
+        TentativaAcesso.objects.filter(
+            escopo=TentativaAcesso.ESCOPO_USUARIO,
+            identificador=identificador_usuario(usuario.username),
+        ).update(falhas=0, bloqueado_ate=None)
+        if not ip:
+            return
+        tentativa = TentativaAcesso.objects.select_for_update().filter(
+            escopo=TentativaAcesso.ESCOPO_IP,
+            identificador=ip,
+        ).first()
+        if tentativa and tentativa.falhas:
+            tentativa.falhas -= 1
+            tentativa.save(update_fields=['falhas'])
 
 
 def bloqueio_ativo(escopo, identificador, agora=None):
@@ -164,11 +205,16 @@ def mensagem_bloqueio(bloqueado_ate, agora=None):
 
 
 def limpar_antigas(dias, agora=None):
+    if dias < 1:
+        raise ValueError('dias deve ser maior ou igual a 1.')
     agora = agora or timezone.now()
     limite = agora - timedelta(days=dias)
-    antigas = TentativaAcesso.objects.filter(ultima_falha__lt=limite)
+    sem_bloqueio_ativo = Q(bloqueado_ate__isnull=True) | Q(bloqueado_ate__lte=agora)
+    antigas = TentativaAcesso.objects.filter(
+        ultima_falha__lt=limite,
+    ).filter(sem_bloqueio_ativo)
     sem_falha_antiga = TentativaAcesso.objects.filter(
         ultima_falha__isnull=True,
         criado_em__lt=limite,
-    )
+    ).filter(sem_bloqueio_ativo)
     return antigas.delete()[0] + sem_falha_antiga.delete()[0]

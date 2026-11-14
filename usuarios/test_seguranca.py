@@ -1,5 +1,8 @@
+from datetime import timedelta
+
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from auditoria.models import LogAuditoria
 from core import acesso
@@ -177,3 +180,105 @@ class AdminLoginTests(TestCase):
         )
         self.assertEqual(tentativa.falhas, 0)
         self.assertIsNone(tentativa.bloqueado_ate)
+
+    @override_settings(LIMITES_BLOQUEIO_IP=[(3, 900)])
+    def test_sucesso_reduz_ip_sem_zerar_protecao_contra_spraying(self):
+        for indice in range(2):
+            self.tentar(f'fantasma_spray_{indice}', 'errada')
+
+        self.assertEqual(
+            self.tentar('superadmin_c01', SENHA).status_code,
+            302,
+        )
+        tentativa_ip = TentativaAcesso.objects.get(
+            escopo='ip', identificador=IP_PROXY,
+        )
+        self.assertEqual(tentativa_ip.falhas, 1)
+
+        self.client.logout()
+        for indice in range(2, 4):
+            self.tentar(f'fantasma_spray_{indice}', 'errada')
+        tentativa_ip.refresh_from_db()
+        self.assertEqual(tentativa_ip.falhas, 3)
+        self.assertIsNotNone(tentativa_ip.bloqueado_ate)
+
+        resposta = self.tentar('superadmin_c01', SENHA)
+        self.assertEqual(resposta.status_code, 200)
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertContains(resposta, 'Muitas tentativas')
+
+
+@override_settings(
+    LIMITES_BLOQUEIO_USUARIO=[(5, 15 * 60), (10, 60 * 60), (15, 24 * 60 * 60)],
+    JANELA_OBSERVACAO_FALHAS=24 * 60 * 60,
+)
+class ExpiracaoFalhasTests(TestCase):
+    def test_falhas_antigas_expiram_quando_nao_ha_bloqueio_ativo(self):
+        agora = timezone.now()
+        for _ in range(4):
+            seguranca.registrar_falha('usuario', 'antigo', agora=agora)
+
+        tentativa = seguranca.registrar_falha(
+            'usuario', 'antigo', agora=agora + timedelta(hours=25),
+        )
+
+        self.assertEqual(tentativa.falhas, 1)
+        self.assertIsNone(tentativa.bloqueado_ate)
+
+    def test_falhas_dentro_da_janela_continuam_contando(self):
+        agora = timezone.now()
+        for _ in range(4):
+            seguranca.registrar_falha('usuario', 'recente', agora=agora)
+
+        tentativa = seguranca.registrar_falha(
+            'usuario', 'recente', agora=agora + timedelta(hours=23),
+        )
+
+        self.assertEqual(tentativa.falhas, 5)
+        self.assertEqual(
+            tentativa.bloqueado_ate,
+            agora + timedelta(hours=23, minutes=15),
+        )
+
+    def test_bloqueio_vigente_nao_e_removido_quando_a_janela_expira(self):
+        agora = timezone.now()
+        bloqueado_ate = agora + timedelta(hours=48)
+        TentativaAcesso.objects.create(
+            escopo='usuario', identificador='bloqueado',
+            falhas=5, ultima_falha=agora, bloqueado_ate=bloqueado_ate,
+        )
+
+        with override_settings(LIMITES_BLOQUEIO_USUARIO=[(10, 48 * 60 * 60)]):
+            tentativa = seguranca.registrar_falha(
+                'usuario', 'bloqueado', agora=agora + timedelta(hours=25),
+            )
+
+        self.assertEqual(tentativa.falhas, 6)
+        self.assertEqual(tentativa.bloqueado_ate, bloqueado_ate)
+        self.assertIsNotNone(
+            seguranca.bloqueio_ativo(
+                'usuario', 'bloqueado', agora=agora + timedelta(hours=25),
+            )
+        )
+
+    def test_degraus_de_15_minutos_1_hora_e_24_horas(self):
+        agora = timezone.now()
+        for indice in range(1, 16):
+            tentativa = seguranca.registrar_falha(
+                'usuario', 'degraus', agora=agora,
+            )
+            if indice == 5:
+                self.assertEqual(
+                    tentativa.bloqueado_ate,
+                    agora + timedelta(minutes=15),
+                )
+            elif indice == 10:
+                self.assertEqual(
+                    tentativa.bloqueado_ate,
+                    agora + timedelta(hours=1),
+                )
+            elif indice == 15:
+                self.assertEqual(
+                    tentativa.bloqueado_ate,
+                    agora + timedelta(hours=24),
+                )

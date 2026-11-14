@@ -3,6 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 
 FUSO = ZoneInfo('America/Sao_Paulo')
 HORARIO_INICIO_PADRAO = '08:00'
@@ -22,19 +23,35 @@ def _local(agora):
     return agora.astimezone(FUSO)
 
 
-def _horario(valor, padrao):
+def _horario_configurado(nome, valor, padrao):
+    texto = str(valor).strip() if valor is not None else ''
+    if not texto:
+        texto = padrao
     try:
-        return datetime.strptime(str(valor).strip(), '%H:%M').time()
-    except (TypeError, ValueError):
-        return datetime.strptime(padrao, '%H:%M').time()
+        return datetime.strptime(texto, '%H:%M').time()
+    except (TypeError, ValueError) as exc:
+        raise ImproperlyConfigured(
+            f'{nome} deve estar no formato HH:MM (24 horas); '
+            f'valor recebido: {valor!r}.'
+        ) from exc
 
 
 def _faixa_horaria():
-    inicio = _horario(getattr(settings, 'ACESSO_HORARIO_INICIO', HORARIO_INICIO_PADRAO), HORARIO_INICIO_PADRAO)
-    fim = _horario(getattr(settings, 'ACESSO_HORARIO_FIM', HORARIO_FIM_PADRAO), HORARIO_FIM_PADRAO)
+    inicio = _horario_configurado(
+        'ACESSO_HORARIO_INICIO',
+        getattr(settings, 'ACESSO_HORARIO_INICIO', HORARIO_INICIO_PADRAO),
+        HORARIO_INICIO_PADRAO,
+    )
+    fim = _horario_configurado(
+        'ACESSO_HORARIO_FIM',
+        getattr(settings, 'ACESSO_HORARIO_FIM', HORARIO_FIM_PADRAO),
+        HORARIO_FIM_PADRAO,
+    )
     if inicio >= fim:
-        inicio = _horario(HORARIO_INICIO_PADRAO, HORARIO_INICIO_PADRAO)
-        fim = _horario(HORARIO_FIM_PADRAO, HORARIO_FIM_PADRAO)
+        raise ImproperlyConfigured(
+            'ACESSO_HORARIO_INICIO deve ser anterior a ACESSO_HORARIO_FIM; '
+            'turnos que atravessam a meia-noite não são suportados.'
+        )
     return inicio, fim
 
 
@@ -61,11 +78,30 @@ def _redes_permitidas():
         itens = valor
     redes = []
     for item in itens:
-        try:
-            redes.append(ipaddress.ip_network(str(item).strip(), strict=False))
-        except (TypeError, ValueError):
+        texto = str(item).strip()
+        if not texto:
             continue
+        try:
+            redes.append(ipaddress.ip_network(texto, strict=False))
+        except (TypeError, ValueError) as exc:
+            raise ImproperlyConfigured(
+                'ACESSO_REDES_PERMITIDAS contém um IP/CIDR inválido: '
+                f'{item!r}.'
+            ) from exc
     return redes
+
+
+def validar_configuracao_acesso():
+    """Valida horários e redes de acesso no startup.
+
+    Retorna ``(inicio, fim, redes)`` quando a configuração é válida e levanta
+    ``ImproperlyConfigured`` quando qualquer valor está malformado ou a faixa
+    horária é invertida. Turnos que atravessam a meia-noite não são
+    suportados.
+    """
+    inicio, fim = _faixa_horaria()
+    redes = _redes_permitidas()
+    return inicio, fim, redes
 
 
 def ip_permitido(ip):

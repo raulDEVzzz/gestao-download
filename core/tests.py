@@ -13,6 +13,7 @@ from django.urls import reverse
 
 from usuarios.models import Usuario
 
+from . import acesso
 from . import settings as project_settings
 from .apps import registrar_diagnostico_inicial
 from .texto import normalizar_texto
@@ -195,6 +196,55 @@ class HstsTests(SimpleTestCase):
             )
         ):
             self.assertEqual(project_settings.SECURE_HSTS_SECONDS, 600)
+
+
+class ValidacaoAcessoTests(SimpleTestCase):
+    @override_settings(
+        ACESSO_HORARIO_INICIO='08:00',
+        ACESSO_HORARIO_FIM='18:00',
+        ACESSO_REDES_PERMITIDAS=['10.0.0.0/8', '192.168.0.0/16', '::1/128'],
+    )
+    def test_configuracao_valida_retorna_faixa_e_redes(self):
+        inicio, fim, redes = acesso.validar_configuracao_acesso()
+        self.assertEqual(inicio.strftime('%H:%M'), '08:00')
+        self.assertEqual(fim.strftime('%H:%M'), '18:00')
+        self.assertEqual(len(redes), 3)
+
+    @override_settings(ACESSO_HORARIO_INICIO=None, ACESSO_HORARIO_FIM=None)
+    def test_usa_padrao_08_as_18_quando_nao_configurado(self):
+        inicio, fim, _ = acesso.validar_configuracao_acesso()
+        self.assertEqual(inicio.strftime('%H:%M'), '08:00')
+        self.assertEqual(fim.strftime('%H:%M'), '18:00')
+
+    @override_settings(ACESSO_HORARIO_INICIO='25:00')
+    def test_horario_fora_do_formato_levanta_improperly_configured(self):
+        with self.assertRaises(ImproperlyConfigured):
+            acesso.validar_configuracao_acesso()
+
+    @override_settings(ACESSO_HORARIO_INICIO='8h')
+    def test_horario_sem_dois_pontos_levanta_improperly_configured(self):
+        with self.assertRaises(ImproperlyConfigured):
+            acesso.validar_configuracao_acesso()
+
+    @override_settings(ACESSO_HORARIO_INICIO='18:00', ACESSO_HORARIO_FIM='08:00')
+    def test_inicio_maior_que_fim_levanta_improperly_configured(self):
+        with self.assertRaises(ImproperlyConfigured):
+            acesso.validar_configuracao_acesso()
+
+    @override_settings(ACESSO_REDES_PERMITIDAS=['10.0.0.0/8', 'nao-e-rede'])
+    def test_rede_invalida_levanta_improperly_configured(self):
+        with self.assertRaises(ImproperlyConfigured):
+            acesso.validar_configuracao_acesso()
+
+    @override_settings(ACESSO_REDES_PERMITIDAS='10.0.0.0/8, 192.168.0.0/16')
+    def test_redes_em_string_separada_por_virgula(self):
+        _, _, redes = acesso.validar_configuracao_acesso()
+        self.assertEqual(len(redes), 2)
+
+    @override_settings(ACESSO_REDES_PERMITIDAS=[])
+    def test_lista_vazia_de_redes_e_aceita(self):
+        _, _, redes = acesso.validar_configuracao_acesso()
+        self.assertEqual(redes, [])
 
 
 class DiagnosticoStartupTests(SimpleTestCase):

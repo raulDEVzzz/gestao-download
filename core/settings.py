@@ -244,6 +244,9 @@ ACESSO_REDES_PERMITIDAS = [
 ]
 LIMITES_BLOQUEIO_USUARIO = [(5, 15 * 60), (10, 60 * 60), (15, 24 * 60 * 60)]
 LIMITES_BLOQUEIO_IP = [(20, 15 * 60), (40, 60 * 60)]
+# Falhas mais antigas que esta janela deixam de contar para o bloqueio
+# progressivo (padrão: 24 horas, o maior degrau de bloqueio por usuário).
+JANELA_OBSERVACAO_FALHAS = 24 * 60 * 60
 
 ENTIDADE_NOME = os.getenv('ENTIDADE_NOME', '').strip()
 ENTIDADE_CNPJ = os.getenv('ENTIDADE_CNPJ', '').strip()

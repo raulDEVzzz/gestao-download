@@ -78,7 +78,7 @@ def login_view(request):
         if form.is_valid():
             user = form.get_user()
             if user.ativo:
-                seguranca.registrar_sucesso(user)
+                seguranca.registrar_sucesso(user, ip)
                 login(request, user)
                 registrar_log(
                     request, LogAuditoria.ACAO_LOGIN_SUCESSO, usuario=user, obrigatorio=False,

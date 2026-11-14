@@ -55,7 +55,7 @@ class AdminLoginSeguroView(LoginView):
 
     def form_valid(self, form):
         user = form.get_user()
-        seguranca.registrar_sucesso(user)
+        seguranca.registrar_sucesso(user, seguranca.obter_ip(self.request))
         resposta = super().form_valid(form)
         registrar_log(
             self.request, LogAuditoria.ACAO_LOGIN_SUCESSO, usuario=user, obrigatorio=False,

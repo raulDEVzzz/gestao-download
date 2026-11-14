@@ -4,6 +4,8 @@ from django.apps import AppConfig
 from django.conf import settings
 from django.contrib.admin.apps import AdminConfig
 
+from core.acesso import validar_configuracao_acesso
+
 logger = logging.getLogger('django.startup')
 
 
@@ -26,6 +28,7 @@ class CoreConfig(AppConfig):
     name = 'core'
 
     def ready(self):
+        validar_configuracao_acesso()
         registrar_diagnostico_inicial()
 
 

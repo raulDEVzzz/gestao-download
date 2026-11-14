@@ -2,6 +2,7 @@ from datetime import datetime
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
@@ -217,22 +218,14 @@ class RestricaoAcessoMiddlewareTests(TestCase):
         ACESSO_HORARIO_INICIO='25:99',
         ACESSO_HORARIO_FIM='invalido',
     )
-    def test_settings_invalidas_nao_derrubam_o_sistema(self):
-        self.client.force_login(self.profissional)
-        resposta = self.get(reverse('dashboard'), agora=SEGUNDA_10H)
-        self.assertEqual(resposta.status_code, 200)
+    def test_horarios_invalidos_falham_explicitamente(self):
+        with self.assertRaises(ImproperlyConfigured):
+            acesso.faixa_horaria()
 
     @override_settings(
         ACESSO_HORARIO_INICIO='18:00',
         ACESSO_HORARIO_FIM='08:00',
     )
-    def test_faixa_invalida_usa_padrao_08_as_18(self):
-        self.client.force_login(self.profissional)
-        self.assertEqual(
-            self.get(reverse('dashboard'), agora=SEGUNDA_10H).status_code,
-            200,
-        )
-        self.assertEqual(
-            self.get(reverse('dashboard'), agora=SEGUNDA_19H).status_code,
-            403,
-        )
+    def test_faixa_invertida_falha_explicitamente(self):
+        with self.assertRaises(ImproperlyConfigured):
+            acesso.faixa_horaria()

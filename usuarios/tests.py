@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.admin.sites import AdminSite
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -888,7 +889,7 @@ class ForcaBrutaTests(TestCase):
             seguranca.bloqueio_ativo('usuario', 'alvo_login', agora=agora + timedelta(minutes=16))
         )
 
-    def test_sucesso_zera_escopo_do_usuario(self):
+    def test_sucesso_zera_usuario_e_alivia_contador_de_ip(self):
         for _ in range(4):
             self.tentar('alvo_login', 'errada')
         resposta = self.tentar('alvo_login', 'SenhaCorreta2026!')
@@ -897,7 +898,8 @@ class ForcaBrutaTests(TestCase):
         self.assertEqual(tentativa.falhas, 0)
         self.assertIsNone(tentativa.bloqueado_ate)
         tentativa_ip = TentativaAcesso.objects.get(escopo='ip', identificador='10.0.0.10')
-        self.assertEqual(tentativa_ip.falhas, 4)
+        self.assertEqual(tentativa_ip.falhas, 3)
+        self.assertIsNone(tentativa_ip.bloqueado_ate)
 
     def test_mensagem_igual_para_usuario_inexistente_e_senha_errada(self):
         resposta_usuario = self.tentar('alvo_login', 'errada')
@@ -926,6 +928,13 @@ class ForcaBrutaTests(TestCase):
         )
         self.client.logout()
         self.tentar('alvo_login', 'errada', ip='10.0.0.20')
+        tentativa_ip.refresh_from_db()
+        self.assertEqual(tentativa_ip.falhas, 19)
+        self.assertIsNone(tentativa_ip.bloqueado_ate)
+        self.tentar('alvo_login', 'errada', ip='10.0.0.20')
+        tentativa_ip.refresh_from_db()
+        self.assertEqual(tentativa_ip.falhas, 20)
+        self.assertIsNotNone(tentativa_ip.bloqueado_ate)
         resposta = self.tentar('outro_login', 'SenhaCorreta2026!', ip='10.0.0.20')
         self.assertEqual(resposta.status_code, 200)
         self.assertNotIn('_auth_user_id', self.client.session)
@@ -986,6 +995,40 @@ class ForcaBrutaTests(TestCase):
         self.assertFalse(TentativaAcesso.objects.filter(pk=antiga.pk).exists())
         self.assertTrue(TentativaAcesso.objects.filter(pk=recente.pk).exists())
         self.assertIn('1', saida.getvalue())
+
+    def test_comando_rejeita_dias_zero_ou_negativo(self):
+        for dias in ('0', '-1'):
+            with self.subTest(dias=dias), self.assertRaises(CommandError):
+                call_command('limpar_tentativas_login', '--dias', dias)
+
+    def test_comando_rejeita_dias_nao_inteiro(self):
+        with self.assertRaises(CommandError):
+            call_command('limpar_tentativas_login', '--dias', 'abc')
+
+    def test_comando_preserva_bloqueio_ativo_mesmo_com_registro_antigo(self):
+        ativa = TentativaAcesso.objects.create(
+            escopo='usuario', identificador='bloqueada_antiga', falhas=5,
+            bloqueado_ate=timezone.now() + timedelta(hours=1),
+            ultima_falha=timezone.now() - timedelta(days=31),
+        )
+        expirada = TentativaAcesso.objects.create(
+            escopo='usuario', identificador='bloqueada_expirada', falhas=5,
+            bloqueado_ate=timezone.now() - timedelta(hours=1),
+            ultima_falha=timezone.now() - timedelta(days=31),
+        )
+        sem_falha = TentativaAcesso.objects.create(
+            escopo='usuario', identificador='sem_falha_antiga',
+        )
+        TentativaAcesso.objects.filter(pk=sem_falha.pk).update(
+            criado_em=timezone.now() - timedelta(days=31),
+        )
+
+        saida = StringIO()
+        call_command('limpar_tentativas_login', '--dias', '30', stdout=saida)
+
+        self.assertTrue(TentativaAcesso.objects.filter(pk=ativa.pk).exists())
+        self.assertFalse(TentativaAcesso.objects.filter(pk=expirada.pk).exists())
+        self.assertFalse(TentativaAcesso.objects.filter(pk=sem_falha.pk).exists())
 
     def test_admin_lista_bloqueios(self):
         self.assertIn('bloqueado_ate', TentativaAcessoAdmin.list_display)
