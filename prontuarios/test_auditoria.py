@@ -4,6 +4,7 @@ from django.urls import reverse
 
 from pacientes.models import Paciente
 from usuarios.models import Usuario
+
 from .auditoria import registrar_versao
 from .models import Prontuario, VersaoProntuario
 
@@ -90,6 +91,57 @@ class AuditoriaTests(TestCase):
         with self.assertRaises(ValueError):
             self.registro.delete()
         self.assertTrue(Prontuario.objects.filter(pk=self.registro.pk).exists())
+
+    def test_queryset_de_prontuario_nao_permite_update_nem_delete_em_massa(self):
+        with self.assertRaises(ValueError):
+            Prontuario.objects.filter(pk=self.registro.pk).update(
+                evolucao='ALTERACAO_INDEVIDA',
+            )
+        with self.assertRaises(ValueError):
+            Prontuario.objects.filter(pk=self.registro.pk).delete()
+        with self.assertRaises(ValueError):
+            Prontuario.objects.all().delete()
+
+        self.registro.refresh_from_db()
+        self.assertEqual(self.registro.evolucao, 'EVOLUCAO_ORIGINAL')
+        self.assertTrue(Prontuario.objects.filter(pk=self.registro.pk).exists())
+
+    def test_queryset_de_versao_nao_permite_update_nem_delete_em_massa(self):
+        versao = registrar_versao(
+            prontuario=self.registro, usuario=self.autor, acao='criacao',
+        )
+        with self.assertRaises(ValueError):
+            VersaoProntuario.objects.filter(pk=versao.pk).update(
+                motivo='ALTERACAO_INDEVIDA',
+            )
+        with self.assertRaises(ValueError):
+            VersaoProntuario.objects.filter(pk=versao.pk).delete()
+        with self.assertRaises(ValueError):
+            VersaoProntuario.objects.all().delete()
+
+        versao.refresh_from_db()
+        self.assertEqual(versao.motivo, '')
+        self.assertTrue(VersaoProntuario.objects.filter(pk=versao.pk).exists())
+
+    def test_queryset_permite_create_bulk_create_e_consultas(self):
+        Prontuario.objects.bulk_create([
+            Prontuario(
+                paciente=self.paciente, profissional=self.autor,
+                data_consulta='2026-01-02', evolucao='REGISTRO_EM_MASSA',
+            ),
+        ])
+        versao = registrar_versao(
+            prontuario=self.registro, usuario=self.autor, acao='criacao',
+        )
+        VersaoProntuario.objects.bulk_create([
+            VersaoProntuario(
+                prontuario=self.registro, acao='edicao', alterado_por=self.autor,
+            ),
+        ])
+        self.assertEqual(Prontuario.objects.count(), 2)
+        self.assertTrue(Prontuario.objects.filter(pk=self.registro.pk).exists())
+        self.assertTrue(VersaoProntuario.objects.filter(pk=versao.pk).exists())
+        self.assertEqual(VersaoProntuario.objects.count(), 2)
 
     def test_admin_django_somente_leitura(self):
         model_admin = django_admin.site._registry[Prontuario]

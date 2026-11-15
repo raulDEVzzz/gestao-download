@@ -1,10 +1,13 @@
 from django.conf import settings
 from django.db import models
 
+from core.models import RegistroImutavelManager
 from pacientes.models import Paciente
 
 
 class LogAuditoria(models.Model):
+    objects = RegistroImutavelManager()
+
     ACAO_PRONTUARIO_VISUALIZADO = 'prontuario_visualizado'
     ACAO_PRONTUARIO_CRIADO = 'prontuario_criado'
     ACAO_PRONTUARIO_EDITADO = 'prontuario_editado'
@@ -82,20 +85,48 @@ class LogAuditoria(models.Model):
 
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name='logs_auditoria',
         verbose_name='Usuário',
     )
+    usuario_identificador = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name='Identificador do usuário',
+        help_text='Username do usuário no momento do evento.',
+    )
+    usuario_nome = models.CharField(
+        max_length=301,
+        blank=True,
+        default='',
+        verbose_name='Nome do usuário',
+        help_text='Nome do usuário no momento do evento.',
+    )
     acao = models.CharField(max_length=30, choices=ACAO_CHOICES, verbose_name='Ação')
     paciente = models.ForeignKey(
         Paciente,
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name='logs_auditoria',
         verbose_name='Paciente',
+    )
+    paciente_identificador = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        verbose_name='Identificador do paciente',
+        help_text='ID do paciente no momento do evento.',
+    )
+    paciente_nome = models.CharField(
+        max_length=200,
+        blank=True,
+        default='',
+        verbose_name='Nome do paciente',
+        help_text='Nome do paciente no momento do evento.',
     )
     detalhes = models.JSONField(default=dict, blank=True, verbose_name='Detalhes')
     ip = models.CharField(max_length=45, blank=True, verbose_name='IP')
@@ -114,9 +145,31 @@ class LogAuditoria(models.Model):
     def __str__(self):
         return f'{self.get_acao_display()} — {self.criado_em:%d/%m/%Y %H:%M}'
 
+    @property
+    def usuario_exibicao(self):
+        if self.usuario_id:
+            return self.usuario.nome_completo
+        return self.usuario_nome or self.usuario_identificador or '—'
+
+    @property
+    def paciente_exibicao(self):
+        if self.paciente_id:
+            return self.paciente.nome
+        return self.paciente_nome or self.paciente_identificador or '—'
+
+    def _gravar_snapshots(self):
+        """Preserva a identificação mesmo se o vínculo for removido depois."""
+        if self.usuario_id:
+            self.usuario_identificador = self.usuario.username
+            self.usuario_nome = self.usuario.nome_completo
+        if self.paciente_id:
+            self.paciente_identificador = str(self.paciente_id)
+            self.paciente_nome = self.paciente.nome
+
     def save(self, *args, **kwargs):
         if self.pk:
             raise ValueError('Logs de auditoria são imutáveis.')
+        self._gravar_snapshots()
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):

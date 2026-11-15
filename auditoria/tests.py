@@ -23,6 +23,12 @@ IP = '10.20.30.40'
 SENHA = 'SenhaAuditoria2026!'
 
 
+def criar_log_com_data(criado_em, **kwargs):
+    """Cria um log com ``criado_em`` controlado, sem burlar a imutabilidade."""
+    with patch('django.utils.timezone.now', return_value=criado_em):
+        return LogAuditoria.objects.create(**kwargs)
+
+
 class AuditoriaBaseTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -558,11 +564,122 @@ class ImutabilidadeAuditoriaTests(AuditoriaBaseTests):
             log.delete()
         self.assertTrue(LogAuditoria.objects.filter(pk=log.pk).exists())
 
+    def test_queryset_nao_permite_update_nem_delete_em_massa(self):
+        log = LogAuditoria.objects.create(
+            usuario=self.admin, paciente=self.paciente,
+            acao=LogAuditoria.ACAO_PRONTUARIO_VISUALIZADO, ip=IP,
+        )
+        with self.assertRaises(ValueError):
+            LogAuditoria.objects.filter(pk=log.pk).update(
+                acao=LogAuditoria.ACAO_LOGOUT,
+            )
+        with self.assertRaises(ValueError):
+            LogAuditoria.objects.bulk_update([log], ['acao'])
+        with self.assertRaises(ValueError):
+            LogAuditoria.objects.filter(pk=log.pk).delete()
+        with self.assertRaises(ValueError):
+            LogAuditoria.objects.all().delete()
+
+        log.refresh_from_db()
+        self.assertEqual(log.acao, LogAuditoria.ACAO_PRONTUARIO_VISUALIZADO)
+        self.assertTrue(LogAuditoria.objects.filter(pk=log.pk).exists())
+
+    def test_queryset_permite_create_bulk_create_e_consultas(self):
+        LogAuditoria.objects.bulk_create([
+            LogAuditoria(
+                usuario=self.admin, acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
+            ),
+            LogAuditoria(
+                usuario=self.admin, acao=LogAuditoria.ACAO_LOGOUT, ip=IP,
+            ),
+        ])
+        self.assertEqual(LogAuditoria.objects.count(), 2)
+        self.assertTrue(
+            LogAuditoria.objects.filter(acao=LogAuditoria.ACAO_LOGIN_SUCESSO).exists()
+        )
+
+    def test_registro_guarda_identificador_e_nome(self):
+        log = LogAuditoria.objects.create(
+            usuario=self.profissional, paciente=self.paciente,
+            acao=LogAuditoria.ACAO_PRONTUARIO_VISUALIZADO, ip=IP,
+        )
+        self.assertEqual(log.usuario_identificador, self.profissional.username)
+        self.assertEqual(log.usuario_nome, self.profissional.nome_completo)
+        self.assertEqual(log.paciente_identificador, str(self.paciente.pk))
+        self.assertEqual(log.paciente_nome, self.paciente.nome)
+
     def test_admin_django_somente_leitura(self):
         model_admin = django_admin.site._registry[LogAuditoria]
         self.assertFalse(model_admin.has_add_permission(None))
         self.assertFalse(model_admin.has_change_permission(None))
         self.assertFalse(model_admin.has_delete_permission(None))
+
+
+class ExclusaoComLogsAuditoriaTests(AuditoriaBaseTests):
+    def test_excluir_usuario_preserva_log_com_identificador_e_nome(self):
+        usuario = Usuario.objects.create_user(
+            username='usuario_removido', password=SENHA, perfil='profissional',
+            first_name='Ana', last_name='Souza',
+        )
+        log = LogAuditoria.objects.create(
+            usuario=usuario, acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
+        )
+        log_pk = log.pk
+        usuario.delete()
+
+        log.refresh_from_db()
+        self.assertIsNone(log.usuario_id)
+        self.assertEqual(log.usuario_identificador, 'usuario_removido')
+        self.assertEqual(log.usuario_nome, 'Ana Souza')
+        self.assertTrue(LogAuditoria.objects.filter(pk=log_pk).exists())
+
+    def test_excluir_paciente_preserva_log_com_identificador_e_nome(self):
+        paciente = Paciente.objects.create(
+            nome='Paciente Removido', data_nascimento='2010-01-01', sexo='F',
+        )
+        paciente_pk = paciente.pk
+        log = LogAuditoria.objects.create(
+            usuario=self.admin, paciente=paciente,
+            acao=LogAuditoria.ACAO_PACIENTE_ARQUIVADO, ip=IP,
+        )
+        log_pk = log.pk
+        paciente.delete()
+
+        log.refresh_from_db()
+        self.assertIsNone(log.paciente_id)
+        self.assertEqual(log.paciente_identificador, str(paciente_pk))
+        self.assertEqual(log.paciente_nome, 'Paciente Removido')
+        self.assertTrue(LogAuditoria.objects.filter(pk=log_pk).exists())
+
+    def test_exclusao_em_massa_de_usuario_nao_e_bloqueada_pela_imutabilidade(self):
+        usuario = Usuario.objects.create_user(
+            username='usuario_removido_em_massa', password=SENHA,
+            perfil='profissional',
+        )
+        log = LogAuditoria.objects.create(
+            usuario=usuario, acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
+        )
+        Usuario.objects.filter(pk=usuario.pk).delete()
+
+        log.refresh_from_db()
+        self.assertIsNone(log.usuario_id)
+        self.assertEqual(log.usuario_identificador, 'usuario_removido_em_massa')
+        self.assertTrue(LogAuditoria.objects.filter(pk=log.pk).exists())
+
+    def test_exclusao_em_massa_de_paciente_nao_e_bloqueada_pela_imutabilidade(self):
+        paciente = Paciente.objects.create(
+            nome='Paciente Removido em Massa', data_nascimento='2010-01-01', sexo='F',
+        )
+        log = LogAuditoria.objects.create(
+            usuario=self.admin, paciente=paciente,
+            acao=LogAuditoria.ACAO_PACIENTE_ARQUIVADO, ip=IP,
+        )
+        Paciente.objects.filter(pk=paciente.pk).delete()
+
+        log.refresh_from_db()
+        self.assertIsNone(log.paciente_id)
+        self.assertEqual(log.paciente_nome, 'Paciente Removido em Massa')
+        self.assertTrue(LogAuditoria.objects.filter(pk=log.pk).exists())
 
 
 class TelaAuditoriaTests(AuditoriaBaseTests):
@@ -631,14 +748,12 @@ class TelaAuditoriaTests(AuditoriaBaseTests):
         )
 
     def test_lista_mais_recente_primeiro(self):
-        antigo = LogAuditoria.objects.create(
+        antigo = criar_log_com_data(
+            timezone.now() - timedelta(days=1),
             usuario=self.admin, acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
         )
         recente = LogAuditoria.objects.create(
             usuario=self.admin, acao=LogAuditoria.ACAO_LOGOUT, ip=IP,
-        )
-        LogAuditoria.objects.filter(pk=antigo.pk).update(
-            criado_em=timezone.now() - timedelta(days=1),
         )
         self.client.force_login(self.admin)
         resposta = self.get(reverse('lista_auditoria'))
@@ -659,12 +774,10 @@ class TelaAuditoriaTests(AuditoriaBaseTests):
             usuario=self.recepcao, paciente=outro_paciente,
             acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
         )
-        antigo = LogAuditoria.objects.create(
+        antigo = criar_log_com_data(
+            timezone.now() - timedelta(days=10),
             usuario=self.profissional, paciente=self.paciente,
             acao=LogAuditoria.ACAO_PRONTUARIO_VISUALIZADO, ip=IP,
-        )
-        LogAuditoria.objects.filter(pk=antigo.pk).update(
-            criado_em=timezone.now() - timedelta(days=10),
         )
         self.client.force_login(self.admin)
 
@@ -677,6 +790,9 @@ class TelaAuditoriaTests(AuditoriaBaseTests):
         resposta = self.get(reverse('lista_auditoria'), {'paciente': outro_paciente.pk})
         self.assertEqual(len(resposta.context['page_obj']), 1)
 
+        resposta = self.get(reverse('lista_auditoria'), {'paciente': 'Outro Pac'})
+        self.assertEqual([log.pk for log in resposta.context['page_obj']], [outro.pk])
+
         resposta = self.get(reverse('lista_auditoria'), {
             'inicio': timezone.localdate().isoformat(),
         })
@@ -686,6 +802,138 @@ class TelaAuditoriaTests(AuditoriaBaseTests):
             'fim': (timezone.localdate() - timedelta(days=1)).isoformat(),
         })
         self.assertEqual([log.pk for log in resposta.context['page_obj']], [antigo.pk])
+
+    def test_filtro_por_id_e_nome_de_paciente_excluido_encontra_log(self):
+        existente = Paciente.objects.create(
+            nome='Paciente Existente Filtro', data_nascimento='2012-01-01', sexo='F',
+        )
+        removido = Paciente.objects.create(
+            nome='Paciente Removido Filtro', data_nascimento='2013-01-01', sexo='M',
+        )
+        log_existente = LogAuditoria.objects.create(
+            usuario=self.admin, paciente=existente,
+            acao=LogAuditoria.ACAO_PRONTUARIO_VISUALIZADO, ip=IP,
+        )
+        log_removido = LogAuditoria.objects.create(
+            usuario=self.admin, paciente=removido,
+            acao=LogAuditoria.ACAO_PRONTUARIO_VISUALIZADO, ip=IP,
+        )
+        removido_pk = removido.pk
+        removido.delete()
+        self.client.force_login(self.admin)
+
+        resposta = self.get(reverse('lista_auditoria'), {'paciente': removido_pk})
+        self.assertEqual(
+            [log.pk for log in resposta.context['page_obj']], [log_removido.pk],
+        )
+
+        resposta = self.get(
+            reverse('lista_auditoria'), {'paciente': 'Removido Filtro'},
+        )
+        self.assertEqual(
+            [log.pk for log in resposta.context['page_obj']], [log_removido.pk],
+        )
+
+        resposta = self.get(
+            reverse('lista_auditoria'), {'paciente': 'Existente Filtro'},
+        )
+        self.assertEqual(
+            [log.pk for log in resposta.context['page_obj']], [log_existente.pk],
+        )
+
+    def test_filtro_por_username_de_usuario_excluido_encontra_log(self):
+        removido = Usuario.objects.create_user(
+            username='usuario_removido_filtro', password=SENHA,
+            perfil='profissional', first_name='Usuário', last_name='Removido',
+        )
+        log_removido = LogAuditoria.objects.create(
+            usuario=removido, acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
+        )
+        log_existente = LogAuditoria.objects.create(
+            usuario=self.profissional, acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
+        )
+        removido_pk = removido.pk
+        removido.delete()
+        self.client.force_login(self.admin)
+
+        resposta = self.get(
+            reverse('lista_auditoria'),
+            {'usuario': 'usuario_removido_filtro'},
+        )
+        self.assertEqual(
+            [log.pk for log in resposta.context['page_obj']], [log_removido.pk],
+        )
+
+        resposta = self.get(
+            reverse('lista_auditoria'), {'usuario': self.profissional.username},
+        )
+        self.assertEqual(
+            [log.pk for log in resposta.context['page_obj']], [log_existente.pk],
+        )
+
+        # O snapshot guarda o username, não o PK; o select por ID não alcança
+        # usuários excluídos. A busca por username acima é o fallback previsto.
+        resposta = self.get(reverse('lista_auditoria'), {'usuario': removido_pk})
+        self.assertEqual(list(resposta.context['page_obj']), [])
+
+    def test_data_inicial_invalida_mostra_erro_preserva_valor_e_ignora_filtro(self):
+        log = LogAuditoria.objects.create(
+            usuario=self.admin, acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
+        )
+        self.client.force_login(self.admin)
+        resposta = self.get(reverse('lista_auditoria'), {'inicio': '31/12/2026'})
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta.context['filtros']['inicio'], '31/12/2026')
+        self.assertContains(resposta, 'Data inicial inválida')
+        self.assertContains(resposta, '31/12/2026')
+        self.assertContains(resposta, 'alert-danger')
+        self.assertEqual([item.pk for item in resposta.context['page_obj']], [log.pk])
+
+    def test_data_final_invalida_mostra_erro_preserva_valor_e_ignora_filtro(self):
+        log = LogAuditoria.objects.create(
+            usuario=self.admin, acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
+        )
+        self.client.force_login(self.admin)
+        resposta = self.get(reverse('lista_auditoria'), {'fim': '2026-99-99'})
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta.context['filtros']['fim'], '2026-99-99')
+        self.assertContains(resposta, 'Data final inválida')
+        self.assertContains(resposta, '2026-99-99')
+        self.assertContains(resposta, 'alert-danger')
+        self.assertEqual([item.pk for item in resposta.context['page_obj']], [log.pk])
+
+    def test_data_invalida_nao_anula_os_demais_filtros(self):
+        alvo = LogAuditoria.objects.create(
+            usuario=self.admin, acao=LogAuditoria.ACAO_LOGIN_SUCESSO, ip=IP,
+        )
+        LogAuditoria.objects.create(
+            usuario=self.admin, acao=LogAuditoria.ACAO_LOGOUT, ip=IP,
+        )
+        self.client.force_login(self.admin)
+        resposta = self.get(reverse('lista_auditoria'), {
+            'inicio': 'data-invalida',
+            'acao': LogAuditoria.ACAO_LOGIN_SUCESSO,
+        })
+
+        self.assertEqual([item.pk for item in resposta.context['page_obj']], [alvo.pk])
+        self.assertContains(resposta, 'Data inicial inválida')
+
+    def test_filtros_nao_carregam_todos_os_pacientes_e_usam_only_nos_usuarios(self):
+        paciente_sem_log = Paciente.objects.create(
+            nome='Paciente Sem Nenhum Log', data_nascimento='2010-01-01', sexo='F',
+        )
+        self.client.force_login(self.admin)
+        resposta = self.get(reverse('lista_auditoria'))
+
+        self.assertNotIn('pacientes', resposta.context)
+        self.assertNotContains(resposta, paciente_sem_log.nome)
+        self.assertContains(resposta, 'placeholder="Nome ou ID"')
+
+        usuarios = list(resposta.context['usuarios'])
+        self.assertTrue(usuarios)
+        self.assertIn('telefone', usuarios[0].get_deferred_fields())
 
 
 class SessaoTests(SimpleTestCase):

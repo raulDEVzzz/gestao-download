@@ -1,10 +1,15 @@
-from django.db import models
 from django.conf import settings
+from django.db import models
+
+from core.models import RegistroImutavelManager
 from pacientes.models import Paciente
+
 from .arquivos import PrivateFileStorage, caminho_anexo
 
 
 class Prontuario(models.Model):
+    objects = RegistroImutavelManager()
+
     TIPO_CONSULTA_CHOICES = [
         ('avaliacao', 'Avaliação Inicial'),
         ('retorno', 'Retorno'),
@@ -99,6 +104,8 @@ class AnexoProntuario(models.Model):
 
 class VersaoProntuario(models.Model):
     """Registro imutável das alterações realizadas pelo fluxo clínico."""
+
+    objects = RegistroImutavelManager()
 
     ACAO_CRIACAO = 'criacao'
     ACAO_EDICAO = 'edicao'

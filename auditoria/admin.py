@@ -5,11 +5,19 @@ from .models import LogAuditoria
 
 @admin.register(LogAuditoria)
 class LogAuditoriaAdmin(admin.ModelAdmin):
-    list_display = ['criado_em', 'usuario', 'acao', 'paciente', 'ip']
-    list_filter = ['acao', 'usuario']
-    search_fields = ['usuario__username', 'paciente__nome', 'ip']
+    list_display = ('criado_em', 'usuario_exibicao', 'acao', 'paciente_exibicao', 'ip')
+    list_filter = ('acao', 'usuario')
+    list_select_related = ('usuario', 'paciente')
+    search_fields = (
+        'usuario__username', 'usuario_identificador', 'usuario_nome',
+        'paciente__nome', 'paciente_nome', 'ip',
+    )
     date_hierarchy = 'criado_em'
-    readonly_fields = ['usuario', 'acao', 'paciente', 'detalhes', 'ip', 'criado_em']
+    readonly_fields = (
+        'usuario', 'usuario_identificador', 'usuario_nome',
+        'acao', 'paciente', 'paciente_identificador', 'paciente_nome',
+        'detalhes', 'ip', 'criado_em',
+    )
 
     def has_add_permission(self, request):
         return False
