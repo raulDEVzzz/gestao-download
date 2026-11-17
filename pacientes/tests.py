@@ -222,6 +222,20 @@ class CadastroObrigatorioTests(TestCase):
         paciente.refresh_from_db()
         self.assertEqual(paciente.telefone, '(43) 99999-9999')
 
+    def test_telefone_responsavel_formatado_e_normalizado(self):
+        form = PacienteForm(data=self.dados(telefone_responsavel='43 3333 4444'))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['telefone_responsavel'], '(43) 3333-4444')
+
+    def test_telefones_invalidos_rejeitados(self):
+        for campo in ['telefone', 'telefone_responsavel']:
+            for valor in ['123456789', '123456789012', 'abcdefghij', '43 9999-999']:
+                with self.subTest(campo=campo, valor=valor):
+                    form = PacienteForm(data=self.dados(**{campo: valor}))
+                    self.assertFalse(form.is_valid(), campo)
+                    self.assertIn(campo, form.errors)
+                    self.assertIn('10 ou 11 números', str(form.errors[campo]))
+
     def test_comando_lista_cadastros_incompletos_sem_inventar_dados(self):
         incompleto = Usuario.objects.create_user(username='sem_telefone', perfil='admin', telefone='')
         completo = Usuario.objects.create_user(username='com_telefone', perfil='admin', telefone='43999999999')

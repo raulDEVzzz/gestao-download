@@ -202,6 +202,32 @@ class ParceiroDocumentoTests(TestCase):
         self.assertEqual(form.cleaned_data['documento'], '529.982.247-25')
 
 
+class ParceiroTelefoneTests(TestCase):
+    def test_telefone_aceita_10_e_11_digitos(self):
+        for valor, esperado in [
+            ('43 3333 4444', '(43) 3333-4444'),
+            ('43 99999 9999', '(43) 99999-9999'),
+            ('43999998888', '(43) 99999-8888'),
+        ]:
+            with self.subTest(valor=valor):
+                form = ParceiroForm(data=dados_parceiro(telefone=valor))
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data['telefone'], esperado)
+
+    def test_telefone_invalido_rejeitado(self):
+        for valor in ['123456789', '123456789012', 'abcdefghij', '43 9999-999']:
+            with self.subTest(valor=valor):
+                form = ParceiroForm(data=dados_parceiro(telefone=valor))
+                self.assertFalse(form.is_valid())
+                self.assertIn('telefone', form.errors)
+                self.assertIn('10 ou 11 números', str(form.errors['telefone']))
+
+    def test_telefone_vazio_e_opcional(self):
+        form = ParceiroForm(data=dados_parceiro(telefone=''))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['telefone'], '')
+
+
 class ParceiroAdminFormTests(TestCase):
     def test_normaliza_documento_ao_salvar(self):
         form = ParceiroAdminForm(data=dados_parceiro(

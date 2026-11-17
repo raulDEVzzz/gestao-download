@@ -52,7 +52,7 @@ class UsuarioCriacaoForm(UserCreationForm):
     def clean_telefone(self):
         telefone = normalizar_telefone(self.cleaned_data.get('telefone'))
         if not telefone:
-            raise forms.ValidationError('Informe o telefone.')
+            raise forms.ValidationError('Informe um telefone com DDD (10 ou 11 números).')
         return telefone
 
     def clean_perfil(self):
@@ -155,7 +155,7 @@ class UsuarioEdicaoForm(UserChangeForm):
     def clean_telefone(self):
         telefone = normalizar_telefone(self.cleaned_data.get('telefone'))
         if not telefone:
-            raise forms.ValidationError('Informe o telefone.')
+            raise forms.ValidationError('Informe um telefone com DDD (10 ou 11 números).')
         return telefone
 
     def clean_perfil(self):
@@ -178,10 +178,10 @@ class UsuarioEdicaoForm(UserChangeForm):
         if perfil is not None and ativo is not None:
             try:
                 validar_ultimo_administrador(
-                    self.instance, perfil, ativo, self.instance.is_active,
+                    self.instance, perfil, ativo, ativo,
                 )
             except ValidationError as erro:
-                self.add_error(campo_administrador_invalido(ativo, self.instance.is_active), erro)
+                self.add_error(campo_administrador_invalido(ativo, ativo), erro)
         return dados
 
 
@@ -189,18 +189,20 @@ class UsuarioAdminForm(UserChangeForm):
     class Meta:
         model = Usuario
         fields = '__all__'
+        # ``ativo`` é o único controle editável; ``is_active`` é espelho e é
+        # sincronizado no ``Usuario.save()``.
+        exclude = ('is_active',)
 
     def clean(self):
         dados = super().clean()
         perfil = dados.get('perfil')
         ativo = dados.get('ativo')
-        is_active = dados.get('is_active')
         is_superuser = dados.get('is_superuser', self.instance.is_superuser)
-        if perfil is not None and ativo is not None and is_active is not None:
+        if perfil is not None and ativo is not None:
             try:
                 validar_ultimo_administrador(
-                    self.instance, perfil, ativo, is_active, is_superuser,
+                    self.instance, perfil, ativo, ativo, is_superuser,
                 )
             except ValidationError as erro:
-                self.add_error(campo_administrador_invalido(ativo, is_active), erro)
+                self.add_error(campo_administrador_invalido(ativo, ativo), erro)
         return dados

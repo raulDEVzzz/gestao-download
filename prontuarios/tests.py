@@ -117,7 +117,7 @@ class PermissoesTests(TestCase):
         self.assertNotIn('_auth_user_id', self.client.session)
 
     def dados_paciente(self):
-        return dict(nome=self.paciente.nome, data_nascimento='2010-01-01', sexo='F', nome_responsavel='Responsavel', telefone_responsavel='123', telefone='43999999999', parentesco_responsavel='Mãe', diagnostico='Alterado', profissionais=[self.fora.pk])
+        return dict(nome=self.paciente.nome, data_nascimento='2010-01-01', sexo='F', nome_responsavel='Responsavel', telefone_responsavel='43999999999', telefone='43999999999', parentesco_responsavel='Mãe', diagnostico='Alterado', profissionais=[self.fora.pk])
 
     def test_recepcao_nao_altera_clinico_nem_vinculos(self):
         self.client.force_login(self.recepcao)

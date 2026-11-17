@@ -19,7 +19,13 @@ class UsuarioAdmin(UserAdmin):
     form = UsuarioAdminForm
     list_display = ['username', 'first_name', 'last_name', 'perfil', 'especialidade', 'ativo', 'deve_trocar_senha']
     list_filter = ['perfil', 'especialidade', 'ativo', 'deve_trocar_senha']
-    fieldsets = UserAdmin.fieldsets + (
+    # ``is_active`` é espelho de ``ativo`` e não aparece no admin: o único
+    # controle editável é ``ativo``. O ``UsuarioAdminForm`` também o exclui.
+    fieldsets = (
+        (None, {'fields': ('username', 'password')}),
+        ('Informações pessoais', {'fields': ('first_name', 'last_name', 'email')}),
+        ('Permissões', {'fields': ('is_staff', 'is_superuser', 'groups', 'user_permissions')}),
+        ('Datas importantes', {'fields': ('last_login', 'date_joined')}),
         ('Dados Profissionais', {'fields': ('perfil', 'especialidade', 'registro_profissional', 'telefone', 'ativo', 'deve_trocar_senha', 'senha_alterada_em')}),
     )
     add_fieldsets = UserAdmin.add_fieldsets + (
@@ -29,7 +35,7 @@ class UsuarioAdmin(UserAdmin):
     search_fields = ['username', 'first_name', 'last_name', 'email']
 
     def _e_ultimo_admin(self, obj):
-        return (obj.ativo and obj.is_active and obj.is_admin() and
+        return (obj.ativo and obj.is_admin() and
                 not administradores_ativos().exclude(pk=obj.pk).exists())
 
     def changeform_view(self, request, object_id=None, form_url='', extra_context=None):
@@ -42,11 +48,12 @@ class UsuarioAdmin(UserAdmin):
     def save_model(self, request, obj, form, change):
         with transaction.atomic():
             if change:
+                ativo = form.cleaned_data.get('ativo', obj.ativo)
                 validar_ultimo_administrador_com_bloqueio(
                     obj,
                     form.cleaned_data.get('perfil', obj.perfil),
-                    form.cleaned_data.get('ativo', obj.ativo),
-                    form.cleaned_data.get('is_active'),
+                    ativo,
+                    ativo,
                     form.cleaned_data.get('is_superuser'),
                 )
             super().save_model(request, obj, form, change)

@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.contrib.admin.sites import AdminSite
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -38,6 +39,49 @@ class UsuarioTelefoneTests(TestCase):
         form = UsuarioCriacaoForm(data=self.dados(telefone='43 99999 9999'))
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data['telefone'], '(43) 99999-9999')
+
+    def test_telefone_de_10_digitos_e_normalizado(self):
+        form = UsuarioCriacaoForm(data=self.dados(telefone='43 3333 4444'))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['telefone'], '(43) 3333-4444')
+
+    def test_telefone_invalido_rejeitado_na_criacao(self):
+        for valor in ['123456789', '123456789012', 'abcdefghij', '43 9999-999']:
+            with self.subTest(valor=valor):
+                form = UsuarioCriacaoForm(data=self.dados(telefone=valor))
+                self.assertFalse(form.is_valid())
+                self.assertIn('telefone', form.errors)
+                self.assertIn('10 ou 11 números', str(form.errors['telefone']))
+
+    def test_telefone_invalido_rejeitado_na_edicao(self):
+        alvo = Usuario.objects.create_user(
+            username='telefone_edicao', password='SenhaForte2026!',
+            perfil='recepcionista', telefone='(43) 99999-9999',
+        )
+        admin = Usuario.objects.create_user(
+            username='admin_telefone_edicao', password='SenhaForte2026!',
+            perfil='admin', telefone='(43) 99999-9999',
+        )
+        for valor in ['123456789', '123456789012', 'abcdefghij', '43 9999-999']:
+            with self.subTest(valor=valor):
+                form = UsuarioEdicaoForm(
+                    data={
+                        'username': alvo.username,
+                        'first_name': 'Telefone',
+                        'last_name': 'Edição',
+                        'email': '',
+                        'perfil': 'recepcionista',
+                        'especialidade': '',
+                        'registro_profissional': '',
+                        'telefone': valor,
+                        'ativo': 'on',
+                    },
+                    instance=alvo,
+                    user=admin,
+                )
+                self.assertFalse(form.is_valid())
+                self.assertIn('telefone', form.errors)
+                self.assertIn('10 ou 11 números', str(form.errors['telefone']))
 
 
 class SenhaTests(TestCase):
@@ -740,6 +784,48 @@ class AuditoriaGestaoUsuariosTests(TestCase):
                     self.client.post(reverse('criar_usuario'), self.dados_criacao())
         self.assertFalse(Usuario.objects.filter(username='novo_auditoria').exists())
         self.assertFalse(LogAuditoria.objects.exists())
+
+    def test_integrity_error_ao_criar_usuario_vira_erro_de_username(self):
+        self.client.force_login(self.admin)
+        with (
+            patch.object(
+                UsuarioCriacaoForm, 'save',
+                side_effect=IntegrityError('nome de usuário duplicado'),
+            ),
+            self.assertLogs('usuarios.views', level='WARNING') as logs,
+        ):
+            resposta = self.client.post(
+                reverse('criar_usuario'), self.dados_criacao(),
+            )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, 'já está cadastrado')
+        self.assertFalse(Usuario.objects.filter(username='novo_auditoria').exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+        registros = '\n'.join(logs.output)
+        self.assertIn('Nome de usuário duplicado', registros)
+        self.assertEqual(logs.records[0].username, 'novo_auditoria')
+
+    def test_excecao_inesperada_ao_criar_usuario_propaga_e_loga_sem_senha(self):
+        self.client.force_login(self.admin)
+        with (
+            patch.object(
+                UsuarioCriacaoForm, 'save',
+                side_effect=ValueError('falha inesperada'),
+            ),
+            self.assertLogs('usuarios.views', level='ERROR') as logs,
+            self.assertRaises(ValueError),
+        ):
+            self.client.post(
+                reverse('criar_usuario'), self.dados_criacao(),
+            )
+
+        self.assertFalse(Usuario.objects.filter(username='novo_auditoria').exists())
+        self.assertFalse(LogAuditoria.objects.exists())
+        registros = '\n'.join(logs.output)
+        self.assertIn('Falha inesperada ao criar usuário', registros)
+        self.assertEqual(logs.records[0].username, 'novo_auditoria')
+        self.assertNotIn('SenhaNova2026!', registros)
 
     def test_falha_na_auditoria_reverte_edicao_de_usuario(self):
         self.client.force_login(self.admin)

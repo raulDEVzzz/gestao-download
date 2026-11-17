@@ -111,7 +111,9 @@ class AdminLoginTests(TestCase):
         self.assertEqual(log.detalhes, {'username': 'superadmin_c01'})
 
     def test_usuario_inativo_nao_entra_no_admin_e_gera_falha(self):
-        Usuario.objects.filter(pk=self.superadmin.pk).update(ativo=False)
+        Usuario.objects.filter(pk=self.superadmin.pk).update(
+            ativo=False, is_active=False,
+        )
 
         resposta = self.tentar('superadmin_c01', SENHA)
 

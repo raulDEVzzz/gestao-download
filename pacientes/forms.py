@@ -37,6 +37,18 @@ class ValidacoesPacienteMixin:
                 raise forms.ValidationError('CPF inválido. Confira os números informados.')
         return f'{numeros[:3]}.{numeros[3:6]}.{numeros[6:9]}-{numeros[9:]}'
 
+    def clean_telefone(self):
+        telefone = normalizar_telefone(self.cleaned_data.get('telefone'))
+        if not telefone:
+            raise forms.ValidationError('Informe um telefone com DDD (10 ou 11 números).')
+        return telefone
+
+    def clean_telefone_responsavel(self):
+        telefone = normalizar_telefone(self.cleaned_data.get('telefone_responsavel'))
+        if not telefone:
+            raise forms.ValidationError('Informe um telefone com DDD (10 ou 11 números).')
+        return telefone
+
 
 class PacienteForm(ValidacoesPacienteMixin, forms.ModelForm):
     estado = forms.ChoiceField(
@@ -94,12 +106,6 @@ class PacienteForm(ValidacoesPacienteMixin, forms.ModelForm):
         # Garante formato correto da data no campo de edição
         if self.instance and self.instance.pk and self.instance.data_nascimento:
             self.initial['data_nascimento'] = self.instance.data_nascimento.strftime('%d/%m/%Y')
-
-    def clean_telefone(self):
-        telefone = normalizar_telefone(self.cleaned_data.get('telefone'))
-        if not telefone:
-            raise forms.ValidationError('Informe o telefone.')
-        return telefone
 
     def clean_foto(self):
         foto = self.cleaned_data.get('foto')

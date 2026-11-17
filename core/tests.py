@@ -16,7 +16,7 @@ from usuarios.models import Usuario
 from . import acesso
 from . import settings as project_settings
 from .apps import registrar_diagnostico_inicial
-from .texto import normalizar_texto
+from .texto import normalizar_telefone, normalizar_texto
 
 
 class TextoTests(SimpleTestCase):
@@ -25,6 +25,16 @@ class TextoTests(SimpleTestCase):
         self.assertEqual(normalizar_texto('Conceição'), 'conceicao')
         self.assertEqual(normalizar_texto('São'), 'sao')
         self.assertEqual(normalizar_texto(None), '')
+
+    def test_normaliza_telefone_com_10_e_11_digitos(self):
+        self.assertEqual(normalizar_telefone('43 3333-4444'), '(43) 3333-4444')
+        self.assertEqual(normalizar_telefone('(43) 99999-9999'), '(43) 99999-9999')
+        self.assertEqual(normalizar_telefone('43999999999'), '(43) 99999-9999')
+
+    def test_telefone_invalido_vira_vazio(self):
+        for valor in [None, '', '   ', '123456789', '123456789012', 'abcdefghij', '43 9999-999']:
+            with self.subTest(valor=valor):
+                self.assertEqual(normalizar_telefone(valor), '')
 
 
 class RecursosLocaisTests(SimpleTestCase):

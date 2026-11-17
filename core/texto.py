@@ -7,10 +7,9 @@ def normalizar_texto(valor):
 
 
 def normalizar_telefone(valor):
-    telefone = ' '.join(str(valor or '').split())
-    digitos = ''.join(caractere for caractere in telefone if caractere.isdigit())
+    digitos = ''.join(caractere for caractere in str(valor or '') if caractere.isdigit())
     if len(digitos) == 11:
         return f'({digitos[:2]}) {digitos[2:7]}-{digitos[7:]}'
     if len(digitos) == 10:
         return f'({digitos[:2]}) {digitos[2:6]}-{digitos[6:]}'
-    return telefone
+    return ''

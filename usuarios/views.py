@@ -1,10 +1,12 @@
+import logging
+
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -19,6 +21,8 @@ from . import seguranca
 from .forms import LoginForm, RedefinirSenhaForm, UsuarioCriacaoForm, UsuarioEdicaoForm
 from .models import Usuario
 from .regras import validar_ultimo_administrador_com_bloqueio
+
+logger = logging.getLogger(__name__)
 
 CAMPOS_AUDITADOS_USUARIO = (
     'username', 'first_name', 'last_name', 'email', 'perfil',
@@ -202,8 +206,21 @@ def criar_usuario(request):
             return redirect('lista_usuarios')
         except FalhaAuditoriaObrigatoria:
             raise
-        except Exception as e:
-            form.add_error('username', 'Erro ao salvar usuário. Verifique se o nome de usuário já existe.')
+        except IntegrityError:
+            logger.warning(
+                'Nome de usuário duplicado ao criar usuário',
+                extra={'username': form.cleaned_data.get('username')},
+            )
+            form.add_error(
+                'username',
+                'Este nome de usuário já está cadastrado. Por favor, escolha outro.',
+            )
+        except Exception:
+            logger.exception(
+                'Falha inesperada ao criar usuário',
+                extra={'username': form.cleaned_data.get('username')},
+            )
+            raise
 
     return render(request, 'usuarios/form_usuario.html', {'form': form, 'titulo': 'Novo Usuário'})
 

@@ -137,7 +137,7 @@ class UltimoAdministradorAdminTests(TestCase):
 
     def test_admin_django_bloqueia_desativar_ultimo(self):
         Usuario.objects.filter(pk__in=[self.admin.pk, self.outro_admin.pk]).update(ativo=False)
-        form = self.formulario(self.root, is_active='')
+        form = self.formulario(self.root, ativo='')
         self.assertFalse(form.is_valid())
         self.assertIn(MENSAGEM, str(form.errors))
 

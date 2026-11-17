@@ -51,6 +51,19 @@ class Usuario(AbstractUser):
         verbose_name_plural = 'Usuários'
         ordering = ['first_name', 'last_name']
 
+    def save(self, *args, **kwargs):
+        # ``ativo`` é o campo canônico da aplicação. ``is_active`` é apenas o
+        # espelho exigido pelo Django para autenticação e pelo admin; mantê-los
+        # iguais evita que uma conta desativada continue entrando pelo admin.
+        self.is_active = self.ativo
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            update_fields = list(update_fields)
+            if 'ativo' in update_fields and 'is_active' not in update_fields:
+                update_fields.append('is_active')
+            kwargs['update_fields'] = update_fields
+        super().save(*args, **kwargs)
+
     def __str__(self):
         nome = self.get_full_name() or self.username
         return f"{nome} ({self.get_perfil_display()})"
