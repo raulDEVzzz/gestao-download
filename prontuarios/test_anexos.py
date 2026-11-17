@@ -3,12 +3,15 @@ import shutil
 import tempfile
 import zipfile
 from io import BytesIO
+from unittest.mock import patch
 
 from PIL import Image
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db.models.fields.files import FieldFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from auditoria.services import FalhaAuditoriaObrigatoria
 from pacientes.models import Paciente
 from usuarios.models import Usuario
 from .models import AnexoProntuario, Prontuario, VersaoProntuario
@@ -229,3 +232,86 @@ class AnexosTests(TestCase):
         self.assertContains(response, 'documento.pdf')
         self.assertContains(response, reverse('upload_anexo', args=[self.registro.pk]))
         self.assertContains(response, 'enctype="multipart/form-data"')
+
+    def test_falha_no_log_de_auditoria_nao_deixa_anexo_nem_arquivo(self):
+        self.client.force_login(self.autor)
+        with (
+            patch(
+                'prontuarios.views.registrar_log',
+                side_effect=FalhaAuditoriaObrigatoria('falha'),
+            ),
+            self.assertRaises(FalhaAuditoriaObrigatoria),
+        ):
+            self.enviar(pdf_valido())
+        self.assertFalse(AnexoProntuario.objects.exists())
+        self.assertFalse(VersaoProntuario.objects.exists())
+        self.assertEqual(self.arquivos_gravados(), [])
+
+    def test_falha_na_versao_nao_deixa_anexo_nem_arquivo(self):
+        self.client.force_login(self.autor)
+        with (
+            patch('prontuarios.views.registrar_versao', side_effect=RuntimeError('falha')),
+            self.assertRaisesRegex(RuntimeError, 'falha'),
+        ):
+            self.enviar(pdf_valido())
+        self.assertFalse(AnexoProntuario.objects.exists())
+        self.assertFalse(VersaoProntuario.objects.exists())
+        self.assertEqual(self.arquivos_gravados(), [])
+
+    def test_falha_na_limpeza_nao_mascara_excecao_original(self):
+        self.client.force_login(self.autor)
+        with (
+            patch('prontuarios.views.registrar_log', side_effect=RuntimeError('original')),
+            patch.object(FieldFile, 'delete', side_effect=OSError('disco')),
+            self.assertLogs('prontuarios.views', level='WARNING') as logs,
+            self.assertRaisesRegex(RuntimeError, 'original'),
+        ):
+            self.enviar(pdf_valido())
+        self.assertIn('Falha ao remover arquivo órfão', '\n'.join(logs.output))
+
+    def criar_anexos(self, quantidade):
+        for indice in range(quantidade):
+            AnexoProntuario.objects.create(
+                prontuario=self.registro,
+                arquivo=SimpleUploadedFile(
+                    f'laudo-{indice}.pdf', CONTEUDO_PDF,
+                    content_type='application/pdf',
+                ),
+                nome_original=f'laudo-{indice}.pdf',
+                content_type='application/pdf',
+                tamanho=len(CONTEUDO_PDF),
+                hash_sha256='0' * 64,
+                enviado_por=self.autor,
+            )
+
+    def test_anexos_paginados_em_dez(self):
+        self.criar_anexos(15)
+        self.client.force_login(self.autor)
+        url = reverse('detalhe_prontuario', args=[self.registro.pk])
+
+        resposta = self.client.get(url)
+        self.assertEqual(len(resposta.context['page_anexos']), 10)
+        self.assertEqual(resposta.context['total_anexos'], 15)
+        self.assertContains(resposta, '15 anexos')
+        self.assertContains(resposta, 'laudo-14.pdf')
+        self.assertNotContains(resposta, 'laudo-0.pdf')
+
+        resposta = self.client.get(url, {'pagina_anexos': 2})
+        self.assertEqual(len(resposta.context['page_anexos']), 5)
+        self.assertContains(resposta, 'laudo-0.pdf')
+        self.assertNotContains(resposta, 'laudo-14.pdf')
+
+    def test_paginacao_cruzada_preserva_a_outra_lista(self):
+        self.criar_anexos(15)
+        for _ in range(15):
+            VersaoProntuario.objects.create(
+                prontuario=self.registro, acao='edicao', alterado_por=self.autor,
+            )
+        self.client.force_login(self.autor)
+        url = reverse('detalhe_prontuario', args=[self.registro.pk])
+
+        resposta = self.client.get(url, {'pagina_versoes': 2})
+        self.assertContains(resposta, 'pagina_versoes=2&amp;pagina_anexos=2')
+
+        resposta = self.client.get(url, {'pagina_anexos': 2})
+        self.assertContains(resposta, 'pagina_anexos=2&amp;pagina_versoes=2')

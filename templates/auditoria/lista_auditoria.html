@@ -72,7 +72,7 @@
                     <td class="pe-3">
                         <small class="text-muted">{{ log.detalhes }}</small>
                         {% if log.detalhes.prontuario_id %}
-                        <a href="{% url 'detalhe_prontuario' log.detalhes.prontuario_id %}{% if log.detalhes.versao_id %}#versao-{{ log.detalhes.versao_id }}{% endif %}" class="d-block small">Ver prontuário</a>
+                        <a href="{% url 'detalhe_prontuario' log.detalhes.prontuario_id %}{% if log.detalhes.versao_id %}?versao={{ log.detalhes.versao_id }}#versao-{{ log.detalhes.versao_id }}{% endif %}" class="d-block small">Ver prontuário</a>
                         {% endif %}
                     </td>
                 </tr>

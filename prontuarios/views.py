@@ -1,10 +1,12 @@
 import hashlib
+import logging
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -20,6 +22,9 @@ from pacientes.busca import pks_com_texto_normalizado
 from auditoria.models import LogAuditoria
 from auditoria.services import registrar as registrar_log
 from django.core.exceptions import PermissionDenied
+
+
+logger = logging.getLogger(__name__)
 
 
 def _formatar_valor(valor):
@@ -117,12 +122,39 @@ def detalhe_prontuario(request, pk):
         detalhes={'prontuario_id': prontuario.pk},
         obrigatorio=False,
     )
-    versoes = prontuario.versoes.select_related('alterado_por')
+    versoes = prontuario.versoes.select_related('alterado_por').order_by('-criado_em', '-pk')
+    pagina_versoes = request.GET.get('pagina_versoes')
+    versao_param = (request.GET.get('versao') or '').strip()
+    if not pagina_versoes and versao_param.isdigit():
+        versao_alvo = versoes.filter(pk=versao_param).first()
+        if versao_alvo is not None:
+            # A versão pode estar em qualquer página; conta as mais recentes
+            # para descobrir a página que a contém (10 por página).
+            mais_recentes = versoes.filter(
+                Q(criado_em__gt=versao_alvo.criado_em)
+                | Q(criado_em=versao_alvo.criado_em, pk__gt=versao_alvo.pk)
+            ).count()
+            pagina_versoes = mais_recentes // 10 + 1
+
+    paginador_versoes = Paginator(versoes, 10)
+    page_versoes = paginador_versoes.get_page(pagina_versoes)
+    paginador_anexos = Paginator(
+        prontuario.anexos.filter(ativo=True)
+        .select_related('enviado_por')
+        .order_by('-criado_em', '-pk'),
+        10,
+    )
+    page_anexos = paginador_anexos.get_page(request.GET.get('pagina_anexos'))
     return render(request, 'prontuarios/detalhe_prontuario.html', {
         'prontuario': prontuario,
-        'versoes': versoes,
-        'historico': [{'versao': versao, 'alteracoes': _alteracoes(versao)} for versao in versoes],
-        'anexos': prontuario.anexos.filter(ativo=True).select_related('enviado_por'),
+        'page_versoes': page_versoes,
+        'page_anexos': page_anexos,
+        'total_versoes': paginador_versoes.count,
+        'total_anexos': paginador_anexos.count,
+        'historico': [
+            {'versao': versao, 'alteracoes': _alteracoes(versao)}
+            for versao in page_versoes
+        ],
         'form': AnexoProntuarioForm(),
     })
 
@@ -144,35 +176,50 @@ def upload_anexo(request, pk):
         hash_sha256.update(parte)
     arquivo.seek(0)
 
-    with transaction.atomic():
-        dados_anteriores = retrato(prontuario)
-        anexo = form.save(commit=False)
-        anexo.prontuario = prontuario
-        anexo.enviado_por = request.user
-        anexo.nome_original = arquivo.name
-        anexo.content_type = form.content_type
-        anexo.tamanho = arquivo.size
-        anexo.hash_sha256 = hash_sha256.hexdigest()
-        anexo.save()
-        versao = registrar_versao(
-            prontuario=prontuario,
-            usuario=request.user,
-            acao=VersaoProntuario.ACAO_ANEXO_ADICIONADO,
-            motivo=form.cleaned_data['motivo'].strip(),
-            dados_anteriores=dados_anteriores,
-        )
-        registrar_log(
-            request,
-            LogAuditoria.ACAO_ANEXO_ADICIONADO,
-            usuario=request.user,
-            paciente=prontuario.paciente,
-            detalhes={
-                'prontuario_id': prontuario.pk,
-                'versao_id': versao.pk,
-                'anexo_id': anexo.pk,
-                'nome_original': anexo.nome_original,
-            },
-        )
+    anexo = None
+    try:
+        with transaction.atomic():
+            dados_anteriores = retrato(prontuario)
+            anexo = form.save(commit=False)
+            anexo.prontuario = prontuario
+            anexo.enviado_por = request.user
+            anexo.nome_original = arquivo.name
+            anexo.content_type = form.content_type
+            anexo.tamanho = arquivo.size
+            anexo.hash_sha256 = hash_sha256.hexdigest()
+            anexo.save()
+            versao = registrar_versao(
+                prontuario=prontuario,
+                usuario=request.user,
+                acao=VersaoProntuario.ACAO_ANEXO_ADICIONADO,
+                motivo=form.cleaned_data['motivo'].strip(),
+                dados_anteriores=dados_anteriores,
+            )
+            registrar_log(
+                request,
+                LogAuditoria.ACAO_ANEXO_ADICIONADO,
+                usuario=request.user,
+                paciente=prontuario.paciente,
+                detalhes={
+                    'prontuario_id': prontuario.pk,
+                    'versao_id': versao.pk,
+                    'anexo_id': anexo.pk,
+                    'nome_original': anexo.nome_original,
+                },
+            )
+    except Exception:
+        # O rollback desfaz a linha, mas o arquivo gravado no storage não
+        # volta sozinho. A limpeza não pode substituir a exceção original.
+        if anexo is not None and anexo.arquivo and anexo.arquivo.name:
+            nome_arquivo = anexo.arquivo.name
+            try:
+                anexo.arquivo.delete(save=False)
+            except Exception:
+                logger.warning(
+                    'Falha ao remover arquivo órfão %s do prontuário %s.',
+                    nome_arquivo, prontuario.pk, exc_info=True,
+                )
+        raise
     messages.success(request, 'Anexo enviado com sucesso!')
     return redirect('detalhe_prontuario', pk=prontuario.pk)
 

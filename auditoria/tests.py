@@ -743,9 +743,48 @@ class TelaAuditoriaTests(AuditoriaBaseTests):
         resposta = self.get(reverse('lista_auditoria'))
         self.assertContains(
             resposta,
-            f"{reverse('detalhe_prontuario', args=[prontuario.pk])}#versao-{versao.pk}",
+            f"{reverse('detalhe_prontuario', args=[prontuario.pk])}"
+            f"?versao={versao.pk}#versao-{versao.pk}",
             count=1,
         )
+
+    def test_link_da_auditoria_abre_pagina_da_versao_antiga(self):
+        prontuario = Prontuario.objects.create(
+            paciente=self.paciente,
+            profissional=self.profissional,
+            data_consulta='2026-01-01',
+            evolucao='EVOLUCAO PAGINADA',
+        )
+        versoes = [
+            VersaoProntuario.objects.create(
+                prontuario=prontuario, acao='edicao',
+                alterado_por=self.profissional,
+            )
+            for _ in range(15)
+        ]
+        antiga = versoes[0]
+        LogAuditoria.objects.create(
+            usuario=self.admin,
+            paciente=self.paciente,
+            acao=LogAuditoria.ACAO_PRONTUARIO_EDITADO,
+            detalhes={'prontuario_id': prontuario.pk, 'versao_id': antiga.pk},
+            ip=IP,
+        )
+        self.client.force_login(self.admin)
+
+        lista = self.get(reverse('lista_auditoria'))
+        link = (
+            f"{reverse('detalhe_prontuario', args=[prontuario.pk])}"
+            f"?versao={antiga.pk}#versao-{antiga.pk}"
+        )
+        self.assertContains(lista, link, count=1)
+
+        detalhe = self.get(
+            reverse('detalhe_prontuario', args=[prontuario.pk]),
+            {'versao': antiga.pk},
+        )
+        self.assertEqual(detalhe.context['page_versoes'].number, 2)
+        self.assertContains(detalhe, f'id="versao-{antiga.pk}"')
 
     def test_lista_mais_recente_primeiro(self):
         antigo = criar_log_com_data(

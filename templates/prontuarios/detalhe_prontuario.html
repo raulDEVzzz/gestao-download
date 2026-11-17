@@ -114,11 +114,14 @@
         </div>
 
         <div class="card mb-3">
-            <div class="card-header"><i class="bi bi-paperclip me-1"></i> Anexos</div>
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-paperclip me-1"></i> Anexos</span>
+                <span class="text-muted small">{{ total_anexos }} anexo{{ total_anexos|pluralize }}</span>
+            </div>
             <div class="card-body">
-                {% if anexos %}
+                {% if page_anexos %}
                 <ul class="list-group list-group-flush mb-3">
-                    {% for anexo in anexos %}
+                    {% for anexo in page_anexos %}
                     <li class="list-group-item px-0">
                         <div class="d-flex justify-content-between align-items-start gap-3">
                             <div>
@@ -152,6 +155,19 @@
                 {% else %}
                 <p class="text-muted">Nenhum anexo ativo.</p>
                 {% endif %}
+                {% if page_anexos.has_other_pages %}
+                <nav aria-label="Paginação de anexos" class="mt-3">
+                    <ul class="pagination pagination-sm justify-content-center mb-0">
+                        {% if page_anexos.has_previous %}
+                        <li class="page-item"><a class="page-link" href="{% querystring pagina_anexos=page_anexos.previous_page_number %}">Anterior</a></li>
+                        {% endif %}
+                        <li class="page-item disabled"><span class="page-link">{{ page_anexos.number }} de {{ page_anexos.paginator.num_pages }}</span></li>
+                        {% if page_anexos.has_next %}
+                        <li class="page-item"><a class="page-link" href="{% querystring pagina_anexos=page_anexos.next_page_number %}">Próxima</a></li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
                 {% if pode_escrever_prontuarios %}
                 <form method="post" action="{% url 'upload_anexo' prontuario.pk %}" enctype="multipart/form-data">
                     {% csrf_token %}
@@ -170,7 +186,12 @@
         </div>
 
         <div class="card mb-3">
-            <div class="card-header"><i class="bi bi-clock-history me-1"></i> Histórico de versões</div>
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-clock-history me-1"></i> Histórico de versões</span>
+                <span class="text-muted small">
+                    {% if total_versoes == 1 %}1 versão{% else %}{{ total_versoes }} versões{% endif %}
+                </span>
+            </div>
             <div class="card-body">
                 {% if historico %}
                 {% for item in historico %}
@@ -203,6 +224,19 @@
                 {% endfor %}
                 {% else %}
                 <p class="text-muted mb-0">Nenhuma versão registrada.</p>
+                {% endif %}
+                {% if page_versoes.has_other_pages %}
+                <nav aria-label="Paginação do histórico" class="mt-3">
+                    <ul class="pagination pagination-sm justify-content-center mb-0">
+                        {% if page_versoes.has_previous %}
+                        <li class="page-item"><a class="page-link" href="{% querystring pagina_versoes=page_versoes.previous_page_number %}">Anterior</a></li>
+                        {% endif %}
+                        <li class="page-item disabled"><span class="page-link">{{ page_versoes.number }} de {{ page_versoes.paginator.num_pages }}</span></li>
+                        {% if page_versoes.has_next %}
+                        <li class="page-item"><a class="page-link" href="{% querystring pagina_versoes=page_versoes.next_page_number %}">Próxima</a></li>
+                        {% endif %}
+                    </ul>
+                </nav>
                 {% endif %}
             </div>
         </div>

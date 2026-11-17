@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.contrib import admin as django_admin
 from django.test import TestCase
 from django.urls import reverse
@@ -152,3 +154,68 @@ class AuditoriaTests(TestCase):
     def test_historico_nao_aparece_para_profissional_sem_vinculo(self):
         self.client.force_login(self.fora)
         self.assertEqual(self.client.get(reverse('detalhe_prontuario', args=[self.registro.pk])).status_code, 404)
+
+
+class PaginacaoHistoricoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.autor = Usuario.objects.create_user(
+            username='autor_paginacao', perfil='profissional',
+        )
+        cls.paciente = Paciente.objects.create(
+            nome='Paciente paginação', data_nascimento='2010-01-01', sexo='F',
+        )
+        cls.paciente.profissionais.add(cls.autor)
+        cls.registro = Prontuario.objects.create(
+            paciente=cls.paciente, profissional=cls.autor,
+            data_consulta='2026-01-01', evolucao='EVOLUCAO',
+        )
+        cls.versoes = [
+            VersaoProntuario.objects.create(
+                prontuario=cls.registro, acao='edicao',
+                alterado_por=cls.autor, motivo=f'Versão {indice}',
+            )
+            for indice in range(15)
+        ]
+
+    def url(self):
+        return reverse('detalhe_prontuario', args=[self.registro.pk])
+
+    def test_primeira_pagina_mostra_dez_e_contagem_total(self):
+        self.client.force_login(self.autor)
+        resposta = self.client.get(self.url())
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(
+            [item['versao'].pk for item in resposta.context['historico']],
+            [versao.pk for versao in reversed(self.versoes)][:10],
+        )
+        self.assertEqual(resposta.context['page_versoes'].number, 1)
+        self.assertEqual(resposta.context['total_versoes'], 15)
+        self.assertContains(resposta, '15 versões')
+
+    def test_segunda_pagina_mostra_cinco(self):
+        self.client.force_login(self.autor)
+        resposta = self.client.get(self.url(), {'pagina_versoes': 2})
+        self.assertEqual(
+            [item['versao'].pk for item in resposta.context['historico']],
+            [versao.pk for versao in reversed(self.versoes)][10:],
+        )
+        self.assertEqual(resposta.context['page_versoes'].number, 2)
+
+    def test_deep_link_abre_pagina_da_versao_antiga(self):
+        antiga = self.versoes[0]
+        self.client.force_login(self.autor)
+        resposta = self.client.get(self.url(), {'versao': antiga.pk})
+        self.assertEqual(resposta.context['page_versoes'].number, 2)
+        self.assertIn(
+            antiga.pk,
+            [item['versao'].pk for item in resposta.context['historico']],
+        )
+        self.assertContains(resposta, f'id="versao-{antiga.pk}"')
+
+    def test_diff_calculado_somente_para_pagina_atual(self):
+        self.client.force_login(self.autor)
+        with patch('prontuarios.views._alteracoes', return_value=[]) as alteracoes:
+            resposta = self.client.get(self.url())
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(alteracoes.call_count, 10)
