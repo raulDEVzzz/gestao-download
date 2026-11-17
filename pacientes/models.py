@@ -1,7 +1,9 @@
-from django.db import models
 from django.conf import settings
+from django.db import models
 
-from .arquivos import PrivateFileStorage, caminho_foto
+from prontuarios.arquivos import PrivateFileStorage
+
+from .arquivos import caminho_foto
 
 
 class Paciente(models.Model):

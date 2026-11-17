@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import admin
 from django.core.files.uploadedfile import UploadedFile
+from django.db import transaction
 
 from .arquivos import validar_foto
 from .forms import ValidacoesPacienteMixin
@@ -15,7 +16,9 @@ class PacienteAdminForm(ValidacoesPacienteMixin, forms.ModelForm):
     def clean_foto(self):
         foto = self.cleaned_data.get('foto')
         if isinstance(foto, UploadedFile):
-            validar_foto(foto)
+            return validar_foto(foto)
+        if foto is False and self.instance.foto:
+            self._foto_removida = self.instance.foto.name
         return foto
 
 
@@ -29,6 +32,13 @@ class PacienteAdmin(admin.ModelAdmin):
     list_filter = ['sexo', 'ativo']
     search_fields = ['nome', 'cpf', 'nome_responsavel']
     date_hierarchy = 'data_nascimento'
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        nome_removido = getattr(form, '_foto_removida', '')
+        if nome_removido:
+            storage = obj._meta.get_field('foto').storage
+            transaction.on_commit(lambda: storage.delete(nome_removido))
 
     def has_delete_permission(self, request, obj=None):
         return False

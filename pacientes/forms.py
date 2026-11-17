@@ -2,6 +2,7 @@ from datetime import date
 
 from django import forms
 from django.core.files.uploadedfile import UploadedFile
+from django.db import transaction
 
 from core.texto import normalizar_telefone
 
@@ -43,6 +44,10 @@ class PacienteForm(ValidacoesPacienteMixin, forms.ModelForm):
         choices=[('', 'Selecione')] + [(uf, uf) for uf in
             'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split()],
         widget=forms.Select(attrs={'class': 'form-select', 'autocomplete': 'address-level1'}),
+    )
+    remover_foto = forms.BooleanField(
+        label='Remover foto atual', required=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
     )
 
     class Meta:
@@ -99,8 +104,24 @@ class PacienteForm(ValidacoesPacienteMixin, forms.ModelForm):
     def clean_foto(self):
         foto = self.cleaned_data.get('foto')
         if isinstance(foto, UploadedFile):
-            validar_foto(foto)
+            return validar_foto(foto)
         return foto
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get('remover_foto') and not self.files.get('foto'):
+            if self.instance.foto:
+                self._foto_removida = self.instance.foto.name
+            cleaned['foto'] = False
+        return cleaned
+
+    def save(self, commit=True):
+        nome_removido = getattr(self, '_foto_removida', '')
+        instance = super().save(commit)
+        if commit and nome_removido:
+            storage = instance._meta.get_field('foto').storage
+            transaction.on_commit(lambda: storage.delete(nome_removido))
+        return instance
 
     def clean_parentesco_responsavel(self):
         parentesco = ' '.join((self.cleaned_data.get('parentesco_responsavel') or '').split())

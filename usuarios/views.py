@@ -1,21 +1,24 @@
-from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
-from django.contrib import messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from .models import Usuario
-from .forms import LoginForm, UsuarioCriacaoForm, UsuarioEdicaoForm, RedefinirSenhaForm
-from . import seguranca
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
-from core import acesso
-from auditoria.models import LogAuditoria
-from auditoria.services import FalhaAuditoriaObrigatoria, registrar as registrar_log
 
+from auditoria.models import LogAuditoria
+from auditoria.services import FalhaAuditoriaObrigatoria
+from auditoria.services import registrar as registrar_log
+from core import acesso
+
+from . import seguranca
+from .forms import LoginForm, RedefinirSenhaForm, UsuarioCriacaoForm, UsuarioEdicaoForm
+from .models import Usuario
+from .regras import validar_ultimo_administrador_com_bloqueio
 
 CAMPOS_AUDITADOS_USUARIO = (
     'username', 'first_name', 'last_name', 'email', 'perfil',
@@ -218,26 +221,36 @@ def editar_usuario(request, pk):
         )
     form = UsuarioEdicaoForm(request.POST or None, instance=usuario, user=request.user)
     if request.method == 'POST' and form.is_valid():
-        with transaction.atomic():
-            antes = _dados_auditaveis_usuario(Usuario.objects.get(pk=usuario.pk))
-            form.save()
-            depois = _dados_auditaveis_usuario(usuario)
-            detalhes = {
-                'campos_alterados': _campos_alterados_usuario(antes, depois),
-            }
-            if antes['ativo'] != depois['ativo']:
-                if depois['ativo']:
-                    acao = LogAuditoria.ACAO_USUARIO_REATIVADO
-                    situacao = {'anterior': 'inativo', 'novo': 'ativo'}
+        try:
+            with transaction.atomic():
+                validar_ultimo_administrador_com_bloqueio(
+                    usuario,
+                    form.cleaned_data['perfil'],
+                    form.cleaned_data['ativo'],
+                )
+                antes = _dados_auditaveis_usuario(Usuario.objects.get(pk=usuario.pk))
+                form.save()
+                depois = _dados_auditaveis_usuario(usuario)
+                detalhes = {
+                    'campos_alterados': _campos_alterados_usuario(antes, depois),
+                }
+                if antes['ativo'] != depois['ativo']:
+                    if depois['ativo']:
+                        acao = LogAuditoria.ACAO_USUARIO_REATIVADO
+                        situacao = {'anterior': 'inativo', 'novo': 'ativo'}
+                    else:
+                        acao = LogAuditoria.ACAO_USUARIO_DESATIVADO
+                        situacao = {'anterior': 'ativo', 'novo': 'inativo'}
+                    detalhes['situacao'] = situacao
                 else:
-                    acao = LogAuditoria.ACAO_USUARIO_DESATIVADO
-                    situacao = {'anterior': 'ativo', 'novo': 'inativo'}
-                detalhes['situacao'] = situacao
-            else:
-                acao = LogAuditoria.ACAO_USUARIO_EDITADO
-            _registrar_auditoria_usuario(request, acao, usuario, detalhes)
-        messages.success(request, f'Usuário "{usuario.nome_completo}" atualizado com sucesso!')
-        return redirect('lista_usuarios')
+                    acao = LogAuditoria.ACAO_USUARIO_EDITADO
+                _registrar_auditoria_usuario(request, acao, usuario, detalhes)
+        except ValidationError as erro:
+            campo = 'ativo' if not form.cleaned_data['ativo'] else 'perfil'
+            form.add_error(campo, erro)
+        else:
+            messages.success(request, f'Usuário "{usuario.nome_completo}" atualizado com sucesso!')
+            return redirect('lista_usuarios')
 
     return render(request, 'usuarios/form_usuario.html', {'form': form, 'titulo': 'Editar Usuário', 'usuario': usuario})
 

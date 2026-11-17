@@ -1,9 +1,17 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.http import HttpResponseRedirect
+
 from .forms import UsuarioAdminForm
 from .models import TentativaAcesso, Usuario
-from .regras import MENSAGEM_ULTIMO_ADMIN, administradores_ativos
+from .regras import (
+    MENSAGEM_ULTIMO_ADMIN,
+    administradores_ativos,
+    validar_exclusao_administradores,
+    validar_ultimo_administrador_com_bloqueio,
+)
 
 
 @admin.register(Usuario)
@@ -24,22 +32,53 @@ class UsuarioAdmin(UserAdmin):
         return (obj.ativo and obj.is_active and obj.is_admin() and
                 not administradores_ativos().exclude(pk=obj.pk).exists())
 
+    def changeform_view(self, request, object_id=None, form_url='', extra_context=None):
+        try:
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        except ValidationError as erro:
+            self.message_user(request, erro.messages[0], messages.ERROR)
+            return HttpResponseRedirect(request.get_full_path())
+
+    def save_model(self, request, obj, form, change):
+        with transaction.atomic():
+            if change:
+                validar_ultimo_administrador_com_bloqueio(
+                    obj,
+                    form.cleaned_data.get('perfil', obj.perfil),
+                    form.cleaned_data.get('ativo', obj.ativo),
+                    form.cleaned_data.get('is_active'),
+                    form.cleaned_data.get('is_superuser'),
+                )
+            super().save_model(request, obj, form, change)
+
+    def response_action(self, request, queryset):
+        # Mantém log e exclusão na mesma transação: se a exclusão for
+        # bloqueada, os LogEntry de delete_selected também são revertidos.
+        with transaction.atomic():
+            return super().response_action(request, queryset)
+
     def has_delete_permission(self, request, obj=None):
         if obj is not None and self._e_ultimo_admin(obj):
             return False
         return super().has_delete_permission(request, obj)
 
     def delete_model(self, request, obj):
-        if self._e_ultimo_admin(obj):
-            raise PermissionDenied(MENSAGEM_ULTIMO_ADMIN)
-        super().delete_model(request, obj)
+        with transaction.atomic():
+            try:
+                validar_exclusao_administradores([obj.pk])
+            except ValidationError:
+                raise PermissionDenied(MENSAGEM_ULTIMO_ADMIN)
+            super().delete_model(request, obj)
 
     def delete_queryset(self, request, queryset):
-        ids = list(queryset.values_list('pk', flat=True))
-        if (administradores_ativos().filter(pk__in=ids).exists() and
-                not administradores_ativos().exclude(pk__in=ids).exists()):
-            raise PermissionDenied(MENSAGEM_ULTIMO_ADMIN)
-        super().delete_queryset(request, queryset)
+        with transaction.atomic():
+            try:
+                validar_exclusao_administradores(
+                    queryset.values_list('pk', flat=True),
+                )
+            except ValidationError:
+                raise PermissionDenied(MENSAGEM_ULTIMO_ADMIN)
+            super().delete_queryset(request, queryset)
 
 
 @admin.register(TentativaAcesso)

@@ -146,6 +146,10 @@
                     <div class="mt-2">
                         <img src="{% url 'foto_paciente' paciente.pk %}" class="paciente-avatar" alt="Foto atual">
                     </div>
+                    <div class="form-check mt-2">
+                        {{ form.remover_foto }}
+                        <label class="form-check-label" for="{{ form.remover_foto.id_for_label }}">{{ form.remover_foto.label }}</label>
+                    </div>
                     {% endif %}
                 </div>
             </div>

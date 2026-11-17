@@ -203,6 +203,14 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 PRIVATE_MEDIA_ROOT = BASE_DIR / 'private_media'
+# Limite de pixels da foto original, checado antes de decodificar a imagem.
+# Protege contra arquivos pequenos em bytes, mas com dimensões enormes.
+try:
+    FOTO_MAX_PIXELS = int(os.getenv('FOTO_MAX_PIXELS', str(50 * 1000 * 1000)))
+except ValueError as erro:
+    raise ImproperlyConfigured('FOTO_MAX_PIXELS deve ser um número inteiro.') from erro
+if FOTO_MAX_PIXELS <= 0:
+    raise ImproperlyConfigured('FOTO_MAX_PIXELS deve ser positivo.')
 ANEXO_MAX_BYTES = 10 * 1024 * 1024
 ANEXO_EXTENSOES = {'pdf', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'odt'}
 ANEXO_CONTENT_TYPES = {

@@ -62,6 +62,7 @@ Nenhum valor real deve ser versionado. O arquivo `.env.example` serve apenas de 
 | `DEBUG` | `True` mostra detalhes de erro e libera `localhost`. Em produção deve ser `False`. Padrão: `False`. |
 | `ALLOWED_HOSTS` | Domínios ou IPs aceitos, separados por vírgula. Obrigatório quando `DEBUG=False`. |
 | `DATABASE_URL` | Endereço do PostgreSQL. Vazio usa o arquivo `db.sqlite3`. |
+| `FOTO_MAX_PIXELS` | Limite de pixels da foto original, checado antes de decodificar. Padrão: `50000000` (50 MP). |
 | `SESSION_TIMEOUT_SEGUNDOS` | Tempo de inatividade até encerrar a sessão. Padrão: `1800` (30 minutos). |
 | `ACESSO_RESTRITO_ATIVO` | Ativa a restrição de horário e rede para profissionais e recepção. Padrão: `False`. Administradores não são restringidos. |
 | `ACESSO_HORARIO_INICIO` | Início do horário permitido, no formato `HH:MM`. Padrão: `08:00`, somente de segunda a sexta. |
