@@ -15,12 +15,13 @@
 <div class="card mb-4">
     <div class="card-body py-3">
         <form method="get" class="d-flex gap-2">
-            <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Nome, CPF, responsável ou nascimento (dd/mm/aaaa)">
+            <label for="busca-pacientes" class="visually-hidden">Buscar pacientes</label>
+            <input type="text" name="q" id="busca-pacientes" value="{{ query }}" class="form-control" placeholder="Nome, CPF, responsável ou nascimento (dd/mm/aaaa)">
             <select name="status" class="form-select" style="max-width: 180px" aria-label="Situação dos pacientes">
                 <option value="ativos" {% if status == 'ativos' %}selected{% endif %}>Ativos</option>
                 <option value="arquivados" {% if status == 'arquivados' %}selected{% endif %}>Arquivados</option>
             </select>
-            <button type="submit" class="btn btn-primary px-4">
+            <button type="submit" class="btn btn-primary px-4" aria-label="Buscar">
                 <i class="bi bi-search"></i>
             </button>
             {% if query %}

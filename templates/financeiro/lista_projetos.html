@@ -35,7 +35,7 @@
                 <button type="submit" class="btn btn-outline-primary flex-grow-1">
                     <i class="bi bi-search me-1"></i> Filtrar
                 </button>
-                <a href="{% url 'lista_projetos' %}" class="btn btn-outline-secondary" title="Limpar filtros">
+                <a href="{% url 'lista_projetos' %}" class="btn btn-outline-secondary" title="Limpar filtros" aria-label="Limpar filtros">
                     <i class="bi bi-x-lg"></i>
                 </a>
             </div>
@@ -73,21 +73,21 @@
                         {% endif %}
                     </td>
                     <td class="text-end pe-3">
-                        <a href="{% url 'detalhe_projeto' projeto.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
+                        <a href="{% url 'detalhe_projeto' projeto.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe" aria-label="Detalhe do projeto">
                             <i class="bi bi-eye"></i>
                         </a>
                         {% if request.user.pode_gerenciar_financeiro %}
-                        <a href="{% url 'editar_projeto' projeto.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
+                        <a href="{% url 'editar_projeto' projeto.pk %}" class="btn btn-sm btn-outline-primary" title="Editar" aria-label="Editar projeto">
                             <i class="bi bi-pencil"></i>
                         </a>
                         <form method="post" action="{% url 'alternar_ativo_projeto' projeto.pk %}" class="d-inline">
                             {% csrf_token %}
                             {% if projeto.ativo %}
-                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Desativar">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Desativar" aria-label="Desativar projeto">
                                 <i class="bi bi-pause-circle"></i>
                             </button>
                             {% else %}
-                            <button type="submit" class="btn btn-sm btn-outline-success" title="Reativar">
+                            <button type="submit" class="btn btn-sm btn-outline-success" title="Reativar" aria-label="Reativar projeto">
                                 <i class="bi bi-play-circle"></i>
                             </button>
                             {% endif %}

@@ -219,10 +219,21 @@ def detalhe_projeto(request, pk):
     custo = projeto.despesas.filter(status='pago').aggregate(total=Sum('valor'))['total']
     recebido = recebido or Decimal('0.00')
     custo = custo or Decimal('0.00')
+    paginador_contribuicoes = Paginator(
+        projeto.contribuicoes.select_related('parceiro').order_by('-data', '-pk'),
+        10,
+    )
+    paginador_despesas = Paginator(projeto.despesas.order_by('-data', '-pk'), 10)
+    page_contribuicoes = paginador_contribuicoes.get_page(
+        request.GET.get('pagina_contribuicoes'),
+    )
+    page_despesas = paginador_despesas.get_page(request.GET.get('pagina_despesas'))
     return render(request, 'financeiro/detalhe_projeto.html', {
         'projeto': projeto,
-        'contribuicoes': projeto.contribuicoes.select_related('parceiro').all(),
-        'despesas': projeto.despesas.all(),
+        'page_contribuicoes': page_contribuicoes,
+        'page_despesas': page_despesas,
+        'total_contribuicoes': paginador_contribuicoes.count,
+        'total_despesas': paginador_despesas.count,
         'recebido': recebido,
         'custo': custo,
         'saldo': recebido - custo,

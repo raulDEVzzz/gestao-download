@@ -72,6 +72,43 @@ class PaginasBasicasTests(TestCase):
         self.assertEqual(self.client.get(reverse('dashboard')).status_code, 200)
 
 
+class AcessibilidadeTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_acessibilidade', password='SenhaAdmin2026!',
+            perfil='admin', telefone='43999999999',
+        )
+
+    def test_toggle_da_sidebar_tem_rotulo_e_estado(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('dashboard'))
+        self.assertContains(resposta, 'id="sidebarToggle"')
+        self.assertContains(resposta, 'aria-label="Abrir menu"')
+        self.assertContains(resposta, 'aria-expanded="true"')
+        self.assertContains(resposta, 'aria-controls="sidebar-wrapper"')
+
+    def test_alertas_tem_botao_fechar_rotulado(self):
+        resposta = self.client.post(reverse('login'), {
+            'username': 'usuario_inexistente_g03',
+            'password': 'senha-incorreta',
+        })
+        self.assertContains(resposta, 'aria-label="Fechar"')
+
+    def test_lista_de_usuarios_rotula_acoes(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('lista_usuarios'))
+        self.assertContains(resposta, 'aria-label="Editar ')
+        self.assertContains(resposta, 'aria-label="Redefinir senha de ')
+
+    def test_busca_de_pacientes_tem_rotulo(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('lista_pacientes'))
+        self.assertContains(resposta, 'for="busca-pacientes"')
+        self.assertContains(resposta, 'id="busca-pacientes"')
+        self.assertContains(resposta, 'aria-label="Buscar"')
+
+
 @contextmanager
 def configuracao_recarregada(**variaveis):
     """Recarrega core.settings com ambiente isolado e restaura o estado original."""

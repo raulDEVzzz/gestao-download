@@ -308,7 +308,7 @@ def decidir_solicitacao_vinculo(request, pk, decisao):
 
 
 def _lista_pacientes(request, todos=False):
-    query = request.GET.get('q', '')
+    query = request.GET.get('q', '').strip()
     status = request.GET.get('status', 'ativos')
     if status not in ('ativos', 'arquivados'):
         status = 'ativos'

@@ -37,7 +37,7 @@
                 <button type="submit" class="btn btn-outline-primary flex-grow-1">
                     <i class="bi bi-search me-1"></i> Filtrar
                 </button>
-                <a href="{% url 'lista_parceiros' %}" class="btn btn-outline-secondary" title="Limpar filtros">
+                <a href="{% url 'lista_parceiros' %}" class="btn btn-outline-secondary" title="Limpar filtros" aria-label="Limpar filtros">
                     <i class="bi bi-x-lg"></i>
                 </a>
             </div>
@@ -78,20 +78,20 @@
                         {% endif %}
                     </td>
                     <td class="text-end pe-3">
-                        <a href="{% url 'detalhe_parceiro' parceiro.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
+                        <a href="{% url 'detalhe_parceiro' parceiro.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe" aria-label="Detalhe do parceiro">
                             <i class="bi bi-eye"></i>
                         </a>
-                        <a href="{% url 'editar_parceiro' parceiro.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
+                        <a href="{% url 'editar_parceiro' parceiro.pk %}" class="btn btn-sm btn-outline-primary" title="Editar" aria-label="Editar parceiro">
                             <i class="bi bi-pencil"></i>
                         </a>
                         <form method="post" action="{% url 'alternar_ativo_parceiro' parceiro.pk %}" class="d-inline">
                             {% csrf_token %}
                             {% if parceiro.ativo %}
-                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Desativar">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Desativar" aria-label="Desativar parceiro">
                                 <i class="bi bi-pause-circle"></i>
                             </button>
                             {% else %}
-                            <button type="submit" class="btn btn-sm btn-outline-success" title="Reativar">
+                            <button type="submit" class="btn btn-sm btn-outline-success" title="Reativar" aria-label="Reativar parceiro">
                                 <i class="bi bi-play-circle"></i>
                             </button>
                             {% endif %}

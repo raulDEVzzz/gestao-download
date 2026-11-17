@@ -53,7 +53,7 @@
                 <button type="submit" class="btn btn-outline-primary flex-grow-1">
                     <i class="bi bi-search me-1"></i> Filtrar
                 </button>
-                <a href="{% url 'lista_despesas' %}" class="btn btn-outline-secondary" title="Limpar filtros">
+                <a href="{% url 'lista_despesas' %}" class="btn btn-outline-secondary" title="Limpar filtros" aria-label="Limpar filtros">
                     <i class="bi bi-x-lg"></i>
                 </a>
             </div>
@@ -102,11 +102,11 @@
                         {% endif %}
                     </td>
                     <td class="text-end pe-3">
-                        <a href="{% url 'detalhe_despesa' despesa.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
+                        <a href="{% url 'detalhe_despesa' despesa.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe" aria-label="Detalhe da despesa">
                             <i class="bi bi-eye"></i>
                         </a>
                         {% if request.user.pode_gerenciar_financeiro and despesa.status != 'cancelado' %}
-                        <a href="{% url 'editar_despesa' despesa.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
+                        <a href="{% url 'editar_despesa' despesa.pk %}" class="btn btn-sm btn-outline-primary" title="Editar" aria-label="Editar despesa">
                             <i class="bi bi-pencil"></i>
                         </a>
                         {% endif %}

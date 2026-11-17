@@ -1,3 +1,5 @@
+from datetime import date
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -5,6 +7,7 @@ from django.urls import reverse
 
 from auditoria.models import LogAuditoria
 from auditoria.services import FalhaAuditoriaObrigatoria
+from financeiro.models import Contribuicao
 from usuarios.models import Usuario
 
 from .admin import ParceiroAdminForm
@@ -493,3 +496,58 @@ class AuditoriaParceiroTests(TestCase):
         parceiro.refresh_from_db()
         self.assertFalse(parceiro.ativo)
         self.assertFalse(LogAuditoria.objects.exists())
+
+
+class DetalheParceiroPaginacaoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_pagina_parceiro', perfil='admin',
+        )
+        cls.parceiro = Parceiro.objects.create(nome='Parceiro Paginado')
+        cls.outro = Parceiro.objects.create(nome='Outro Parceiro')
+        for dia in range(1, 13):
+            Contribuicao.objects.create(
+                parceiro=cls.parceiro,
+                valor=Decimal('10.00'),
+                data=date(2026, 1, dia),
+                status='recebido',
+                criado_por=cls.admin,
+            )
+        Contribuicao.objects.create(
+            parceiro=cls.outro,
+            valor=Decimal('99.00'),
+            data=date(2026, 2, 1),
+            status='recebido',
+            criado_por=cls.admin,
+        )
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def url(self):
+        return reverse('detalhe_parceiro', args=[self.parceiro.pk])
+
+    def test_primeira_pagina_mostra_dez(self):
+        resposta = self.client.get(self.url())
+        self.assertEqual(resposta.context['total_contribuicoes'], 12)
+        self.assertEqual(len(resposta.context['page_obj']), 10)
+        self.assertEqual(resposta.context['page_obj'][0].data, date(2026, 1, 12))
+
+    def test_segunda_pagina_mostra_dois_e_preserva_o_parceiro(self):
+        resposta = self.client.get(self.url(), {'page': 2})
+        self.assertEqual(resposta.context['parceiro'], self.parceiro)
+        self.assertEqual(len(resposta.context['page_obj']), 2)
+        self.assertTrue(
+            all(
+                contribuicao.parceiro_id == self.parceiro.pk
+                for contribuicao in resposta.context['page_obj']
+            ),
+        )
+        self.assertNotContains(resposta, 'Outro Parceiro')
+
+    def test_parceiro_sem_contribuicoes_mostra_mensagem_vazia(self):
+        vazio = Parceiro.objects.create(nome='Parceiro Sem Contribuicoes')
+        resposta = self.client.get(reverse('detalhe_parceiro', args=[vazio.pk]))
+        self.assertContains(resposta, 'Nenhuma contribuição registrada.')
+        self.assertFalse(resposta.context['page_obj'].has_other_pages())

@@ -1156,3 +1156,118 @@ class AuditoriaFinanceiraTests(TestCase):
         despesa.refresh_from_db()
         self.assertEqual(despesa.status, 'pago')
         self.assertFalse(LogAuditoria.objects.exists())
+
+
+class DetalheProjetoPaginacaoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_pagina_projeto', perfil='admin',
+        )
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def criar_projeto(self, nome='Projeto Paginado'):
+        return Projeto.objects.create(nome=nome, status='ativo')
+
+    def url(self, projeto):
+        return reverse('detalhe_projeto', args=[projeto.pk])
+
+    def test_contribuicoes_paginadas_em_dez(self):
+        projeto = self.criar_projeto()
+        for dia in range(1, 13):
+            criar_contribuicao(
+                self.admin, projeto=projeto, data=f'2026-01-{dia:02d}',
+            )
+
+        resposta = self.client.get(self.url(projeto))
+        self.assertEqual(resposta.context['total_contribuicoes'], 12)
+        self.assertEqual(len(resposta.context['page_contribuicoes']), 10)
+        self.assertEqual(
+            resposta.context['page_contribuicoes'][0].data, date(2026, 1, 12),
+        )
+
+        resposta = self.client.get(self.url(projeto), {'pagina_contribuicoes': 2})
+        self.assertEqual(len(resposta.context['page_contribuicoes']), 2)
+        self.assertEqual(
+            resposta.context['page_contribuicoes'][1].data, date(2026, 1, 1),
+        )
+
+    def test_despesas_paginadas_em_dez(self):
+        projeto = self.criar_projeto()
+        for dia in range(1, 13):
+            criar_despesa(
+                self.admin, projeto=projeto, data=f'2026-01-{dia:02d}',
+                descricao=f'Despesa {dia:02d}',
+            )
+
+        resposta = self.client.get(self.url(projeto))
+        self.assertEqual(resposta.context['total_despesas'], 12)
+        self.assertEqual(len(resposta.context['page_despesas']), 10)
+        self.assertEqual(
+            resposta.context['page_despesas'][0].data, date(2026, 1, 12),
+        )
+
+        resposta = self.client.get(self.url(projeto), {'pagina_despesas': 2})
+        self.assertEqual(len(resposta.context['page_despesas']), 2)
+        self.assertEqual(
+            resposta.context['page_despesas'][1].data, date(2026, 1, 1),
+        )
+
+    def test_cancelados_aparecem_marcados_e_fora_dos_totais(self):
+        projeto = self.criar_projeto()
+        criar_contribuicao(
+            self.admin, projeto=projeto, valor='100.00', status='recebido',
+        )
+        criar_contribuicao(
+            self.admin, projeto=projeto, valor='300.00', status='previsto',
+        )
+        criar_contribuicao(
+            self.admin, projeto=projeto, valor='500.00', status='cancelado',
+            doador_nome='Contribuicao cancelada',
+        )
+        criar_despesa(
+            self.admin, projeto=projeto, valor='40.00', status='pago',
+        )
+        criar_despesa(
+            self.admin, projeto=projeto, valor='200.00', status='previsto',
+        )
+        criar_despesa(
+            self.admin, projeto=projeto, valor='900.00', status='cancelado',
+            descricao='Despesa cancelada',
+        )
+
+        resposta = self.client.get(self.url(projeto))
+        self.assertEqual(resposta.context['recebido'], Decimal('100.00'))
+        self.assertEqual(resposta.context['custo'], Decimal('40.00'))
+        self.assertEqual(resposta.context['saldo'], Decimal('60.00'))
+        self.assertContains(resposta, 'Cancelado', count=2)
+        self.assertContains(resposta, 'table-secondary', count=2)
+        self.assertContains(
+            resposta,
+            'Os totais consideram apenas contribuições recebidas e despesas pagas.',
+        )
+
+    def test_paginacao_cruzada_preserva_a_outra_lista(self):
+        projeto = self.criar_projeto()
+        for dia in range(1, 13):
+            criar_contribuicao(
+                self.admin, projeto=projeto, data=f'2026-01-{dia:02d}',
+            )
+            criar_despesa(
+                self.admin, projeto=projeto, data=f'2026-01-{dia:02d}',
+                descricao=f'Despesa {dia:02d}',
+            )
+
+        resposta = self.client.get(
+            self.url(projeto), {'pagina_contribuicoes': 2},
+        )
+        self.assertContains(
+            resposta, '?pagina_contribuicoes=2&amp;pagina_despesas=2',
+        )
+
+        resposta = self.client.get(self.url(projeto), {'pagina_despesas': 2})
+        self.assertContains(
+            resposta, '?pagina_despesas=2&amp;pagina_contribuicoes=2',
+        )

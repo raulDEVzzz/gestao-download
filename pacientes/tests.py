@@ -334,6 +334,23 @@ class BuscaTests(TestCase):
         self.assertNotIn(self.jose, list(resposta.context['page_obj']))
         self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': 'Maria Souza'}), self.maria.nome)
 
+    def test_busca_so_com_espacos_devolve_lista_normal(self):
+        self.client.force_login(self.profissional)
+        sem_busca = self.client.get(reverse('lista_pacientes'))
+        com_espacos = self.client.get(reverse('lista_pacientes'), {'q': '   '})
+        self.assertEqual(com_espacos.context['query'], '')
+        self.assertEqual(
+            [paciente.pk for paciente in com_espacos.context['page_obj']],
+            [paciente.pk for paciente in sem_busca.context['page_obj']],
+        )
+
+    def test_busca_remove_espacos_das_bordas(self):
+        self.client.force_login(self.profissional)
+        resposta = self.client.get(reverse('lista_pacientes'), {'q': '  José  '})
+        self.assertEqual(resposta.context['query'], 'José')
+        self.assertContains(resposta, self.jose.nome)
+        self.assertNotContains(resposta, self.sao.nome)
+
 
 class ViaCepTests(TestCase):
     @classmethod

@@ -98,7 +98,7 @@
                 </tr>
             </thead>
             <tbody>
-                {% for contribuicao in contribuicoes %}
+                {% for contribuicao in page_obj %}
                 <tr>
                     <td class="ps-3">{{ contribuicao.data|date:"d/m/Y" }}</td>
                     <td>
@@ -111,7 +111,7 @@
                     <td class="text-end">R$ {{ contribuicao.valor|floatformat:"2g" }}</td>
                     <td>{{ contribuicao.get_status_display }}</td>
                     <td class="text-end pe-3">
-                        <a href="{% url 'detalhe_contribuicao' contribuicao.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe">
+                        <a href="{% url 'detalhe_contribuicao' contribuicao.pk %}" class="btn btn-sm btn-outline-secondary" title="Detalhe" aria-label="Detalhe da contribuição">
                             <i class="bi bi-eye"></i>
                         </a>
                     </td>
@@ -124,5 +124,10 @@
             </tbody>
         </table>
     </div>
+    {% if page_obj.has_other_pages %}
+    <div class="card-footer d-flex justify-content-center">
+        {% include 'partials/paginacao.html' %}
+    </div>
+    {% endif %}
 </div>
 {% endblock %}

@@ -232,6 +232,11 @@ class AnexosTests(TestCase):
         self.assertContains(response, 'documento.pdf')
         self.assertContains(response, reverse('upload_anexo', args=[self.registro.pk]))
         self.assertContains(response, 'enctype="multipart/form-data"')
+        self.assertContains(response, 'aria-label="Baixar anexo documento.pdf"')
+        self.assertContains(response, 'aria-label="Remover anexo documento.pdf"')
+        self.assertContains(response, 'aria-label="Motivo da remoção"')
+        self.assertContains(response, 'for="id_arquivo"')
+        self.assertContains(response, 'for="id_motivo"')
 
     def test_falha_no_log_de_auditoria_nao_deixa_anexo_nem_arquivo(self):
         self.client.force_login(self.autor)

@@ -49,7 +49,7 @@
                     </td>
                     <td><small class="text-muted">{{ p.evolucao|truncatewords:12 }}</small></td>
                     <td class="pe-3">
-                        <a href="{% url 'detalhe_prontuario' p.pk %}" class="btn btn-sm btn-outline-primary">
+                        <a href="{% url 'detalhe_prontuario' p.pk %}" class="btn btn-sm btn-outline-primary" aria-label="Ver prontuário">
                             <i class="bi bi-eye"></i>
                         </a>
                     </td>

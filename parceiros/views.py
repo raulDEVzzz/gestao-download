@@ -90,9 +90,15 @@ def lista_parceiros(request):
 def detalhe_parceiro(request, pk):
     _exigir_gerenciar_parceiros(request.user)
     parceiro = get_object_or_404(Parceiro, pk=pk)
+    paginador = Paginator(
+        parceiro.contribuicoes.select_related('projeto').order_by('-data', '-pk'),
+        10,
+    )
+    page_obj = paginador.get_page(request.GET.get('page'))
     return render(request, 'parceiros/detalhe_parceiro.html', {
         'parceiro': parceiro,
-        'contribuicoes': parceiro.contribuicoes.select_related('projeto').order_by('-data', '-pk'),
+        'page_obj': page_obj,
+        'total_contribuicoes': paginador.count,
     })
 
 
