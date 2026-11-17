@@ -1,9 +1,8 @@
 from django import forms
+from django.utils import timezone
+
 from .models import AnexoProntuario, Prontuario
 from .arquivos import validar_arquivo
-
-
-from datetime import date
 
 
 class ProntuarioForm(forms.ModelForm):
@@ -45,7 +44,7 @@ class ProntuarioForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        hoje = date.today().strftime('%Y-%m-%d')
+        hoje = timezone.localdate().strftime('%Y-%m-%d')
         # Limita o campo data_consulta no navegador até a data de hoje
         self.fields['data_consulta'].widget.attrs['max'] = hoje
         # Sugere a data de hoje por padrão se for novo registro
@@ -60,7 +59,7 @@ class ProntuarioForm(forms.ModelForm):
 
     def clean_data_consulta(self):
         data = self.cleaned_data.get('data_consulta')
-        if data and data > date.today():
+        if data and data > timezone.localdate():
             raise forms.ValidationError('A data da consulta não pode ser no futuro. Para agendamento, utilize o campo "Próxima Consulta".')
         return data
 

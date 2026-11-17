@@ -1,7 +1,11 @@
+from datetime import date
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.urls import reverse
 from usuarios.models import Usuario
 from pacientes.models import Paciente, SolicitacaoVinculo
+from .forms import ProntuarioForm
 from .models import Prontuario
 
 
@@ -198,3 +202,28 @@ class PermissoesTests(TestCase):
         registro = paciente.prontuarios.get()
         self.client.force_login(self.colega)
         self.assertContains(self.client.get(reverse('detalhe_prontuario', args=[registro.pk])), 'Novo registro')
+
+
+class DataConsultaLocalTests(TestCase):
+    def test_form_usa_data_local(self):
+        with patch('django.utils.timezone.localdate', return_value=date(2030, 1, 1)):
+            form = ProntuarioForm()
+            self.assertEqual(
+                form.fields['data_consulta'].widget.attrs['max'], '2030-01-01',
+            )
+            self.assertEqual(form.initial['data_consulta'], '2030-01-01')
+
+            valido = ProntuarioForm(data={
+                'tipo_consulta': 'retorno',
+                'data_consulta': '2030-01-01',
+                'evolucao': 'Consulta no dia local',
+            })
+            self.assertTrue(valido.is_valid(), valido.errors)
+
+            futuro = ProntuarioForm(data={
+                'tipo_consulta': 'retorno',
+                'data_consulta': '2030-01-02',
+                'evolucao': 'Consulta futura',
+            })
+            self.assertFalse(futuro.is_valid())
+            self.assertIn('data_consulta', futuro.errors)

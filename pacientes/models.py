@@ -1,9 +1,26 @@
+from datetime import date, timedelta
+
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from prontuarios.arquivos import PrivateFileStorage
 
 from .arquivos import caminho_foto
+
+
+def data_aniversario_no_ano(nascimento, ano):
+    """Data do aniversário no ano informado.
+
+    Política P-05: quem nasceu em 29/02 comemora em 28/02 nos anos não
+    bissextos. A mesma regra é usada por ``idade``, ``aniversario_hoje``,
+    ``aniversario_esta_semana`` e pelo filtro de aniversariantes.
+    """
+    if nascimento.month == 2 and nascimento.day == 29:
+        if ano % 4 == 0 and (ano % 100 != 0 or ano % 400 == 0):
+            return date(ano, 2, 29)
+        return date(ano, 2, 28)
+    return nascimento.replace(year=ano)
 
 
 class Paciente(models.Model):
@@ -82,22 +99,19 @@ class Paciente(models.Model):
         return self.nome
 
     def idade(self):
-        from datetime import date
-        hoje = date.today()
-        dn = self.data_nascimento
-        return hoje.year - dn.year - ((hoje.month, hoje.day) < (dn.month, dn.day))
+        hoje = timezone.localdate()
+        aniversario = data_aniversario_no_ano(self.data_nascimento, hoje.year)
+        return hoje.year - self.data_nascimento.year - (hoje < aniversario)
 
     def aniversario_hoje(self):
-        from datetime import date
-        hoje = date.today()
-        return self.data_nascimento.month == hoje.month and self.data_nascimento.day == hoje.day
+        hoje = timezone.localdate()
+        return data_aniversario_no_ano(self.data_nascimento, hoje.year) == hoje
 
     def aniversario_esta_semana(self):
-        from datetime import date, timedelta
-        hoje = date.today()
+        hoje = timezone.localdate()
         for i in range(7):
             dia = hoje + timedelta(days=i)
-            if self.data_nascimento.month == dia.month and self.data_nascimento.day == dia.day:
+            if data_aniversario_no_ano(self.data_nascimento, dia.year) == dia:
                 return True
         return False
 

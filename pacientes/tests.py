@@ -1,3 +1,4 @@
+from datetime import date
 from io import StringIO
 from unittest.mock import patch
 
@@ -260,6 +261,26 @@ class CadastroObrigatorioTests(TestCase):
         paciente.refresh_from_db()
         self.assertEqual(incompleto.telefone, '')
         self.assertEqual(paciente.telefone, '')
+
+
+class DataNascimentoLocalTests(TestCase):
+    def dados(self, **extras):
+        dados = {
+            'nome': 'Paciente fuso', 'data_nascimento': '01/01/2030', 'sexo': 'F',
+            'nome_responsavel': 'Responsável', 'telefone_responsavel': '43999999999',
+            'telefone': '43999999999', 'parentesco_responsavel': 'Mãe',
+        }
+        dados.update(extras)
+        return dados
+
+    def test_data_nascimento_usa_data_local(self):
+        with patch('django.utils.timezone.localdate', return_value=date(2030, 1, 1)):
+            form = PacienteForm(data=self.dados())
+            self.assertTrue(form.is_valid(), form.errors)
+
+            futuro = PacienteForm(data=self.dados(data_nascimento='02/01/2030'))
+            self.assertFalse(futuro.is_valid())
+            self.assertIn('data_nascimento', futuro.errors)
 
 
 class BuscaTests(TestCase):

@@ -1,3 +1,4 @@
+import calendar
 import mimetypes
 
 from django.shortcuts import render, redirect, get_object_or_404
@@ -83,7 +84,7 @@ def sobre_ong(request):
 
 @login_required
 def dashboard(request):
-    hoje = date.today()
+    hoje = timezone.localdate()
     total_pacientes = pacientes_visiveis(request.user).filter(ativo=True).count()
     aniversariantes = _aniversariantes(request.user, 7)
 
@@ -102,14 +103,31 @@ def dashboard(request):
 
 
 def _aniversariantes(user, dias):
-    hoje = date.today()
+    if dias <= 0:
+        return []
+    hoje = timezone.localdate()
     dias_alvo = [hoje + timedelta(days=i) for i in range(dias)]
     por_dia = {(dia.month, dia.day): dia for dia in dias_alvo}
-    pacientes = pacientes_visiveis(user).filter(ativo=True)
+    # Política P-05: 29/02 é comemorado em 28/02 em anos não bissextos.
+    for dia in dias_alvo:
+        if dia.month == 2 and dia.day == 28 and not calendar.isleap(dia.year):
+            por_dia[(2, 29)] = dia
+
+    filtro = Q()
+    for mes, dia in por_dia:
+        filtro |= Q(data_nascimento__month=mes, data_nascimento__day=dia)
+
+    pacientes = (
+        pacientes_visiveis(user)
+        .filter(ativo=True)
+        .filter(filtro)
+        .only('pk', 'nome', 'data_nascimento', 'telefone', 'telefone_responsavel')
+    )
     itens = []
     for paciente in pacientes:
-        dia = por_dia.get((paciente.data_nascimento.month, paciente.data_nascimento.day))
-        if dia:
+        nascimento = paciente.data_nascimento
+        dia = por_dia.get((nascimento.month, nascimento.day))
+        if dia is not None:
             itens.append({
                 'paciente': paciente,
                 'data': dia,
@@ -150,7 +168,7 @@ def registrar_lembrete(request, pk):
     if not numero:
         messages.error(request, f'{paciente.nome} não possui telefone válido para WhatsApp.')
     else:
-        ano = date.today().year
+        ano = timezone.localdate().year
         try:
             ano_informado = int(request.POST.get('ano') or ano)
             if ano_informado in (ano, ano + 1):

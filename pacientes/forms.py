@@ -1,8 +1,7 @@
-from datetime import date
-
 from django import forms
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
+from django.utils import timezone
 
 from core.texto import normalizar_telefone
 
@@ -15,7 +14,7 @@ class ValidacoesPacienteMixin:
 
     def clean_data_nascimento(self):
         data = self.cleaned_data.get('data_nascimento')
-        if data and data > date.today():
+        if data and data > timezone.localdate():
             raise forms.ValidationError('A data de nascimento não pode ser uma data futura.')
         return data
 

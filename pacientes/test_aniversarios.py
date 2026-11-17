@@ -1,17 +1,22 @@
 from datetime import date, timedelta
+from unittest.mock import patch
 from urllib.parse import quote
 
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from usuarios.models import Usuario
 
 from .models import Paciente, RegistroLembreteAniversario
+from .views import _aniversariantes
 from .whatsapp import link_whatsapp, mensagem_aniversario, normalizar_numero_whatsapp
 
 
 def data_no_dia(dia):
-    return date(2010, dia.month, dia.day)
+    # 2012 é bissexto, então 29/02 também é representável.
+    ano = 2012 if (dia.month, dia.day) == (2, 29) else 2010
+    return date(ano, dia.month, dia.day)
 
 
 def dados_paciente(nome, nascimento, telefone='', telefone_responsavel=''):
@@ -90,7 +95,7 @@ class LinkWhatsAppTests(TestCase):
 )
 class AniversariosTests(TestCase):
     def setUp(self):
-        self.hoje = date.today()
+        self.hoje = timezone.localdate()
         self.admin = Usuario.objects.create_user(username='admin_aniv', perfil='admin')
         self.profissional = Usuario.objects.create_user(username='prof_aniv', perfil='profissional')
         self.outro_profissional = Usuario.objects.create_user(username='prof_outro_aniv', perfil='profissional')
@@ -201,3 +206,120 @@ class AniversariosTests(TestCase):
         self.assertEqual(
             self.client.post(reverse('registrar_lembrete', args=[self.paciente.pk])).status_code, 302,
         )
+
+
+class Aniversario29FevereiroTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_29_fevereiro', perfil='admin',
+        )
+        cls.paciente = Paciente.objects.create(**dados_paciente(
+            'Nascido em 29 de fevereiro', date(2000, 2, 29),
+            telefone_responsavel='(43) 99999-9999',
+        ))
+
+    def test_em_28_02_de_ano_nao_bissexto(self):
+        with patch('django.utils.timezone.localdate', return_value=date(2026, 2, 28)):
+            self.assertTrue(self.paciente.aniversario_hoje())
+            self.assertTrue(self.paciente.aniversario_esta_semana())
+            self.assertEqual(self.paciente.idade(), 26)
+
+    def test_em_29_02_de_ano_bissexto(self):
+        with patch('django.utils.timezone.localdate', return_value=date(2028, 2, 29)):
+            self.assertTrue(self.paciente.aniversario_hoje())
+            self.assertTrue(self.paciente.aniversario_esta_semana())
+            self.assertEqual(self.paciente.idade(), 28)
+
+    def test_nao_e_aniversario_em_01_03(self):
+        with patch('django.utils.timezone.localdate', return_value=date(2026, 3, 1)):
+            self.assertFalse(self.paciente.aniversario_hoje())
+            self.assertFalse(self.paciente.aniversario_esta_semana())
+            self.assertEqual(self.paciente.idade(), 26)
+
+    def test_idade_avanca_na_data_da_politica(self):
+        with patch('django.utils.timezone.localdate', return_value=date(2026, 2, 27)):
+            self.assertEqual(self.paciente.idade(), 25)
+        with patch('django.utils.timezone.localdate', return_value=date(2026, 2, 28)):
+            self.assertEqual(self.paciente.idade(), 26)
+        with patch('django.utils.timezone.localdate', return_value=date(2026, 3, 1)):
+            self.assertEqual(self.paciente.idade(), 26)
+
+    def test_consulta_inclui_29_02_em_28_02(self):
+        with patch('django.utils.timezone.localdate', return_value=date(2026, 2, 28)):
+            itens = _aniversariantes(self.admin, 7)
+        self.assertEqual([item['paciente'] for item in itens], [self.paciente])
+        self.assertEqual(itens[0]['data'], date(2026, 2, 28))
+        self.assertTrue(itens[0]['hoje'])
+
+        with patch('django.utils.timezone.localdate', return_value=date(2028, 2, 29)):
+            itens = _aniversariantes(self.admin, 7)
+        self.assertEqual([item['paciente'] for item in itens], [self.paciente])
+        self.assertEqual(itens[0]['data'], date(2028, 2, 29))
+
+        with patch('django.utils.timezone.localdate', return_value=date(2026, 3, 1)):
+            self.assertEqual(_aniversariantes(self.admin, 7), [])
+
+
+class ConsultaAniversariantesTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_user(
+            username='admin_consulta_aniversarios', perfil='admin',
+        )
+
+    def test_paciente_fora_da_janela_nao_e_retornado(self):
+        dentro = Paciente.objects.create(**dados_paciente(
+            'Dentro da janela', date(2010, 6, 15),
+            telefone_responsavel='(43) 99999-9999',
+        ))
+        Paciente.objects.create(**dados_paciente(
+            'Fora da janela', date(2010, 6, 25),
+            telefone_responsavel='(43) 99999-9999',
+        ))
+
+        with patch('django.utils.timezone.localdate', return_value=date(2026, 6, 15)):
+            itens = _aniversariantes(self.admin, 7)
+
+        self.assertEqual([item['paciente'] for item in itens], [dentro])
+
+    def test_numero_de_queries_constante(self):
+        for quantidade in (1, 10, 100):
+            with self.subTest(quantidade=quantidade):
+                Paciente.objects.all().delete()
+                Paciente.objects.bulk_create([
+                    Paciente(**dados_paciente(
+                        f'Aniversariante {i}', date(2010, 6, 15),
+                        telefone_responsavel='(43) 99999-9999',
+                    ))
+                    for i in range(quantidade)
+                ])
+
+                with (
+                    patch('django.utils.timezone.localdate', return_value=date(2026, 6, 15)),
+                    self.assertNumQueries(2),
+                ):
+                    itens = _aniversariantes(self.admin, 7)
+
+                self.assertEqual(len(itens), quantidade)
+
+
+class DashboardDataLocalTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.profissional = Usuario.objects.create_user(
+            username='prof_data_local', perfil='profissional',
+        )
+        cls.paciente = Paciente.objects.create(**dados_paciente(
+            'Nascido em 29 de fevereiro', date(2000, 2, 29),
+            telefone_responsavel='(43) 99999-9999',
+        ))
+        cls.paciente.profissionais.add(cls.profissional)
+
+    def test_dashboard_usa_data_local_e_inclui_29_02_em_28_02(self):
+        with patch('django.utils.timezone.localdate', return_value=date(2026, 2, 28)):
+            self.client.force_login(self.profissional)
+            resposta = self.client.get(reverse('dashboard'))
+
+        self.assertEqual(resposta.context['hoje'], date(2026, 2, 28))
+        self.assertContains(resposta, 'Nascido em 29 de fevereiro')
