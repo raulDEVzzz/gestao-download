@@ -125,6 +125,11 @@ Todos os perfis autenticados acessam o painel inicial, o próprio perfil, a troc
 | `docs/` | Histórico do projeto: diagnóstico, plano, apresentação, revisão de código e métricas de SQA. |
 | `backups/` | Área local de backups; não versionada. |
 
+## Documentação
+
+O índice dos documentos está em [`docs/README.md`](docs/README.md): estado atual
+do sistema, revisão de código, métricas de SQA e registro histórico.
+
 ## Antes de usar com dados reais
 
 - Publique somente com HTTPS e `DEBUG=False`.
