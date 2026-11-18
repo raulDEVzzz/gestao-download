@@ -312,7 +312,8 @@ def _lista_pacientes(request, todos=False):
     status = request.GET.get('status', 'ativos')
     if status not in ('ativos', 'arquivados'):
         status = 'ativos'
-    pacientes = (Paciente.objects.all() if todos else pacientes_visiveis(request.user)).filter(ativo=status == 'ativos')
+    esta_ativo = status == 'ativos'
+    pacientes = (Paciente.objects.all() if todos else pacientes_visiveis(request.user)).filter(ativo=esta_ativo)
     if todos:
         vinculos = Paciente.profissionais.through.objects.filter(paciente_id=OuterRef('pk'), usuario_id=request.user.pk)
         solicitacoes_pendentes = SolicitacaoVinculo.objects.filter(
@@ -328,6 +329,7 @@ def _lista_pacientes(request, todos=False):
     if query:
         pks_texto = pks_com_texto_normalizado(
             pacientes, query, 'nome', 'cpf', 'nome_responsavel',
+            campos_documento=('cpf',),
         )
         filtro = Q(pk__in=pks_texto)
         for formato in ('%d/%m/%Y', '%Y-%m-%d'):

@@ -1,3 +1,4 @@
+import logging
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -22,6 +23,8 @@ from reportlab.platypus import (
     PageTemplate,
     Paragraph,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _logo_path():
@@ -102,7 +105,8 @@ def _logo_largura(logo, altura):
         with Image.open(logo) as imagem:
             largura_px, altura_px = imagem.size
         return altura * largura_px / altura_px
-    except Exception:
+    except (OSError, ValueError, ZeroDivisionError):
+        logger.debug('Não foi possível medir a logo do relatório.', exc_info=True)
         return 0
 
 
@@ -136,7 +140,7 @@ def _desenhar_cabecalho(canvas, paciente, logo):
                 preserveAspectRatio=True, mask='auto',
             )
         except Exception:
-            pass
+            logger.debug('Falha ao desenhar a logo no PDF.', exc_info=True)
     y = topo
     if settings.ENTIDADE_NOME:
         canvas.setFont('Helvetica-Bold', 11)
@@ -317,7 +321,7 @@ def _cabecalho_docx(secao, paciente, logo):
         try:
             celula_logo.paragraphs[0].add_run().add_picture(str(logo), height=Cm(2.5))
         except Exception:
-            pass
+            logger.debug('Falha ao desenhar a logo no DOCX.', exc_info=True)
     else:
         tabela.columns[0].width = Cm(17)
         celula_texto = tabela.rows[0].cells[0]

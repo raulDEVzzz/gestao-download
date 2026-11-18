@@ -140,7 +140,7 @@ def dashboard_financeiro(request):
     _exigir_acesso_financeiro(request.user)
     inicio, fim = _periodo(request)
     projeto_id = _inteiro(request.GET.get('projeto'))
-    projeto = get_object_or_404(Projeto, pk=projeto_id) if projeto_id else None
+    projeto = get_object_or_404(Projeto, pk=projeto_id, ativo=True) if projeto_id else None
 
     contribuicoes = Contribuicao.objects.filter(status='recebido')
     despesas = Despesa.objects.filter(status='pago')
@@ -178,7 +178,8 @@ def lista_projetos(request):
 
     projetos = Projeto.objects.all()
     if ativo != 'todos':
-        projetos = projetos.filter(ativo=ativo == 'ativos')
+        esta_ativo = ativo == 'ativos'
+        projetos = projetos.filter(ativo=esta_ativo)
     if status:
         projetos = projetos.filter(status=status)
 
@@ -408,6 +409,10 @@ def cancelar_contribuicao(request, pk):
         return redirect('detalhe_contribuicao', pk=contribuicao.pk)
     motivo = form.cleaned_data['motivo']
     with transaction.atomic():
+        contribuicao = Contribuicao.objects.select_for_update().get(pk=contribuicao.pk)
+        if contribuicao.status == 'cancelado':
+            messages.info(request, 'Esta contribuição já está cancelada.')
+            return redirect('detalhe_contribuicao', pk=contribuicao.pk)
         status_anterior = contribuicao.status
         contribuicao.status = 'cancelado'
         contribuicao.save(update_fields=['status', 'atualizado_em'])
@@ -536,6 +541,10 @@ def cancelar_despesa(request, pk):
         return redirect('detalhe_despesa', pk=despesa.pk)
     motivo = form.cleaned_data['motivo']
     with transaction.atomic():
+        despesa = Despesa.objects.select_for_update().get(pk=despesa.pk)
+        if despesa.status == 'cancelado':
+            messages.info(request, 'Esta despesa já está cancelada.')
+            return redirect('detalhe_despesa', pk=despesa.pk)
         status_anterior = despesa.status
         despesa.status = 'cancelado'
         despesa.save(update_fields=['status', 'atualizado_em'])

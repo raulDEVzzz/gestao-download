@@ -358,6 +358,14 @@ class DashboardFinanceiroTests(TestCase):
         resposta = self.client.get(reverse('dashboard_financeiro'))
         self.assertContains(resposta, 'R$ 1.234,56')
 
+    def test_dashboard_rejeita_projeto_inativo(self):
+        inativo = Projeto.objects.create(nome='Projeto Inativo', ativo=False)
+        self.client.force_login(self.admin)
+        resposta = self.client.get(
+            reverse('dashboard_financeiro'), {'projeto': inativo.pk},
+        )
+        self.assertEqual(resposta.status_code, 404)
+
     def test_dashboard_exibe_links_para_projetos(self):
         criar_contribuicao(self.admin, projeto=self.projeto, valor='10.00')
         self.client.force_login(self.admin)
@@ -1011,6 +1019,32 @@ class AuditoriaFinanceiraTests(TestCase):
                 'status_anterior': 'pago',
                 'motivo': 'Nota fiscal cancelada',
             },
+        )
+
+    def test_cancelamento_repetido_de_contribuicao_nao_duplica_log(self):
+        contribuicao = criar_contribuicao(self.admin)
+        url = reverse('cancelar_contribuicao', args=[contribuicao.pk])
+        self.client.post(url, {'motivo': 'Primeiro cancelamento'})
+        resposta = self.client.post(url, {'motivo': 'Segundo cancelamento'}, follow=True)
+        self.assertContains(resposta, 'já está cancelada')
+        self.assertEqual(
+            LogAuditoria.objects.filter(
+                acao=LogAuditoria.ACAO_CONTRIBUICAO_CANCELADA,
+            ).count(),
+            1,
+        )
+
+    def test_cancelamento_repetido_de_despesa_nao_duplica_log(self):
+        despesa = criar_despesa(self.admin)
+        url = reverse('cancelar_despesa', args=[despesa.pk])
+        self.client.post(url, {'motivo': 'Primeiro cancelamento'})
+        resposta = self.client.post(url, {'motivo': 'Segundo cancelamento'}, follow=True)
+        self.assertContains(resposta, 'já está cancelada')
+        self.assertEqual(
+            LogAuditoria.objects.filter(
+                acao=LogAuditoria.ACAO_DESPESA_CANCELADA,
+            ).count(),
+            1,
         )
 
     def test_cancelamento_sem_justificativa_bloqueia_contribuicao(self):

@@ -80,7 +80,7 @@ def login_view(request):
         bloqueio = seguranca.bloqueio_para_login(username, ip)
         if bloqueio:
             messages.error(request, seguranca.mensagem_bloqueio(bloqueio))
-            return render(request, 'usuarios/login.html', {'form': LoginForm(request)})
+            return render(request, 'usuarios/login.html', {'form': LoginForm(request, data=request.POST)})
 
         if form.is_valid():
             user = form.get_user()
@@ -138,7 +138,10 @@ def redefinir_senha(request, pk):
         with transaction.atomic():
             usuario.set_password(form.cleaned_data['nova_senha'])
             usuario.deve_trocar_senha = True
-            usuario.save(update_fields=['password', 'deve_trocar_senha'])
+            usuario.senha_alterada_em = timezone.now()
+            usuario.save(update_fields=[
+                'password', 'deve_trocar_senha', 'senha_alterada_em',
+            ])
             registrar_log(
                 request,
                 LogAuditoria.ACAO_USUARIO_SENHA_REDEFINIDA,

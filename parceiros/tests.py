@@ -161,6 +161,11 @@ class ParceiroCrudTests(TestCase):
             resposta = self.client.get(reverse('lista_parceiros'), {'q': termo})
             self.assertContains(resposta, 'Instituto João')
 
+    def test_busca_por_documento_sem_formatacao(self):
+        Parceiro.objects.create(**dados_parceiro(nome='Empresa Documento'))
+        resposta = self.client.get(reverse('lista_parceiros'), {'q': '11222333000181'})
+        self.assertContains(resposta, 'Empresa Documento')
+
     def test_paginacao_preserva_filtro_de_tipo(self):
         for numero in range(13):
             Parceiro.objects.create(**dados_parceiro(

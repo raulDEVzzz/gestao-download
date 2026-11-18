@@ -2,8 +2,9 @@ from datetime import date
 from io import StringIO
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from auditoria.models import LogAuditoria
@@ -11,6 +12,7 @@ from auditoria.services import FalhaAuditoriaObrigatoria
 from usuarios.models import Usuario
 
 from .admin import PacienteAdminForm
+from .context_processors import totais_menu
 from .forms import PacienteForm
 from .models import Paciente
 
@@ -325,6 +327,31 @@ class BuscaTests(TestCase):
         self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': '111.444.777-35'}), self.jose.nome)
         self.assertContains(self.client.get(reverse('lista_pacientes'), {'q': 'conceicao'}), self.jose.nome)
 
+    def test_busca_por_cpf_sem_formatacao(self):
+        self.client.force_login(self.profissional)
+        self.assertContains(
+            self.client.get(reverse('lista_pacientes'), {'q': '11144477735'}),
+            self.jose.nome,
+        )
+        self.assertNotContains(
+            self.client.get(reverse('lista_pacientes'), {'q': '11144477735'}),
+            self.maria.nome,
+        )
+
+    def test_busca_alfanumerica_nao_casa_cpf_so_pelos_digitos(self):
+        self.client.force_login(self.profissional)
+        sala = Paciente.objects.create(
+            nome='Sala 1', data_nascimento='2013-01-01', sexo='F',
+            telefone='43999999999', parentesco_responsavel='Mãe',
+            nome_responsavel='Responsável Sala',
+            telefone_responsavel='43999999999',
+        )
+        sala.profissionais.add(self.profissional)
+        resposta = self.client.get(reverse('lista_pacientes'), {'q': 'Sala 1'})
+        nomes = [paciente.nome for paciente in resposta.context['page_obj']]
+        self.assertIn(sala.nome, nomes)
+        self.assertNotIn(self.jose.nome, nomes)
+
     def test_busca_respeita_vinculo_do_profissional(self):
         self.client.force_login(self.profissional)
         resposta = self.client.get(reverse('lista_pacientes'), {'q': 'Maria Souza'})
@@ -579,3 +606,33 @@ class AuditoriaPacienteTests(TestCase):
         self.paciente.refresh_from_db()
         self.assertFalse(self.paciente.ativo)
         self.assertFalse(LogAuditoria.objects.exists())
+
+
+class TotaisMenuTests(TestCase):
+    def test_criacao_de_paciente_invalida_cache_do_menu(self):
+        cache.clear()
+        admin = Usuario.objects.create_user(
+            username='menu_admin', perfil='admin', telefone='43999999999',
+        )
+        request = RequestFactory().get('/')
+        request.user = admin
+        self.assertEqual(totais_menu(request)['menu_total_pacientes'], 0)
+
+        form = PacienteForm(data={
+            'nome': 'Paciente do Menu',
+            'data_nascimento': '2010-01-01',
+            'sexo': 'F',
+            'nome_responsavel': 'Responsável do Menu',
+            'telefone_responsavel': '43999999999',
+            'telefone': '43999999999',
+            'parentesco_responsavel': 'Mãe',
+            'rua': 'Rua Lapa',
+            'numero': 's/n',
+            'bairro': 'Centro',
+            'cidade': 'Apucarana',
+            'estado': 'PR',
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+
+        self.assertEqual(totais_menu(request)['menu_total_pacientes'], 1)

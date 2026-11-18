@@ -212,6 +212,8 @@ except ValueError as erro:
 if FOTO_MAX_PIXELS <= 0:
     raise ImproperlyConfigured('FOTO_MAX_PIXELS deve ser positivo.')
 ANEXO_MAX_BYTES = 10 * 1024 * 1024
+# Limite de pixels de imagens anexadas, checado antes de decodificar o conteúdo.
+ANEXO_MAX_PIXELS = 50 * 1000 * 1000
 ANEXO_EXTENSOES = {'pdf', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'odt'}
 ANEXO_CONTENT_TYPES = {
     'pdf': 'application/pdf',

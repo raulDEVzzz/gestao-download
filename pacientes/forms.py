@@ -12,6 +12,11 @@ from .models import Paciente
 class ValidacoesPacienteMixin:
     """Validações compartilhadas entre o formulário da aplicação e o admin."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        foto = getattr(self.instance, 'foto', None)
+        self._foto_original = foto.name if foto else ''
+
     def clean_data_nascimento(self):
         data = self.cleaned_data.get('data_nascimento')
         if data and data > timezone.localdate():
@@ -122,10 +127,15 @@ class PacienteForm(ValidacoesPacienteMixin, forms.ModelForm):
 
     def save(self, commit=True):
         nome_removido = getattr(self, '_foto_removida', '')
+        nome_anterior = getattr(self, '_foto_original', '')
         instance = super().save(commit)
-        if commit and nome_removido:
+        if commit:
             storage = instance._meta.get_field('foto').storage
-            transaction.on_commit(lambda: storage.delete(nome_removido))
+            if nome_removido:
+                transaction.on_commit(lambda: storage.delete(nome_removido))
+            elif (self.files.get('foto') and nome_anterior
+                    and instance.foto.name != nome_anterior):
+                transaction.on_commit(lambda: storage.delete(nome_anterior))
         return instance
 
     def clean_parentesco_responsavel(self):

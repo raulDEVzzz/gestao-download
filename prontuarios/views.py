@@ -237,7 +237,6 @@ def baixar_anexo(request, pk, anexo_pk):
         usuario=request.user,
         paciente=prontuario.paciente,
         detalhes={'prontuario_id': prontuario.pk, 'anexo_id': anexo.pk},
-        obrigatorio=False,
     )
     resposta = FileResponse(
         anexo.arquivo.open('rb'),
@@ -356,7 +355,14 @@ def lista_prontuarios(request):
     paginator = Paginator(prontuarios, 15)
     page_obj = paginator.get_page(request.GET.get('page'))
 
+    if request.user.is_admin():
+        titulo_lista = 'Todos os Registros Clínicos'
+    elif request.user.is_profissional():
+        titulo_lista = 'Meus Registros Clínicos'
+    else:
+        titulo_lista = 'Registros Clínicos'
+
     return render(request, 'prontuarios/lista_prontuarios.html', {
         'page_obj': page_obj, 'query': query, 'profissional_id': profissional_id,
-        'titulo_lista': 'Todos os Registros Clínicos' if request.user.is_admin() else 'Meus Registros Clínicos',
+        'titulo_lista': titulo_lista,
     })

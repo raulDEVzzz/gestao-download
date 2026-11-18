@@ -69,7 +69,6 @@ def relatorios_prontuarios(request):
             'fim': filtros['fim'].isoformat() if filtros['fim'] else None,
             'profissionais': [profissional.pk for profissional in filtros['profissional']],
         },
-        obrigatorio=False,
     )
 
     nome = (slugify(filtros['paciente'].nome) or 'paciente')[:50]

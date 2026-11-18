@@ -1,6 +1,7 @@
 from unittest import mock
 
 from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase
@@ -175,6 +176,93 @@ class UltimoAdministradorAdminTests(TestCase):
         self.assertTrue(admin.has_delete_permission(request, self.root))
         admin.delete_queryset(request, Usuario.objects.filter(pk=self.root.pk))
         self.assertFalse(Usuario.objects.filter(pk=self.root.pk).exists())
+
+
+class AdminProtegeContasMasterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.master = Usuario.objects.create_superuser(
+            username='master_protegido', password='SenhaForte2026!',
+            perfil='master', telefone='43999999999',
+        )
+        cls.admin = Usuario.objects.create_user(
+            username='admin_nao_master', password='SenhaForte2026!',
+            perfil='admin', telefone='43999999999', is_staff=True,
+        )
+        permissoes = Permission.objects.filter(
+            codename__in=('change_usuario', 'delete_usuario'),
+        )
+        cls.admin.user_permissions.add(*permissoes)
+
+    def request(self, usuario):
+        request = RequestFactory().get('/admin/')
+        request.user = usuario
+        return request
+
+    def test_admin_comum_nao_altera_conta_master(self):
+        admin = UsuarioAdmin(Usuario, AdminSite())
+        self.assertFalse(admin.has_change_permission(self.request(self.admin), self.master))
+        self.assertTrue(admin.has_change_permission(self.request(self.master), self.master))
+
+    def test_admin_comum_nao_exclui_conta_master(self):
+        admin = UsuarioAdmin(Usuario, AdminSite())
+        self.assertFalse(admin.has_delete_permission(self.request(self.admin), self.master))
+        self.assertTrue(admin.has_delete_permission(self.request(self.master), self.master))
+
+    def test_save_model_bloqueia_alteracao_de_master_por_admin_comum(self):
+        admin = UsuarioAdmin(Usuario, AdminSite())
+        with self.assertRaises(PermissionDenied):
+            admin.save_model(
+                self.request(self.admin), self.master, mock.Mock(), change=True,
+            )
+
+    def test_admin_comum_nao_ve_hash_da_senha_de_master(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.get(
+            reverse('admin:usuarios_usuario_change', args=[self.master.pk]),
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertNotContains(resposta, self.master.password)
+        self.assertNotContains(resposta, 'name="_save"')
+
+    def test_delete_model_bloqueia_exclusao_de_master_por_admin_comum(self):
+        admin = UsuarioAdmin(Usuario, AdminSite())
+        with self.assertRaises(PermissionDenied):
+            admin.delete_model(self.request(self.admin), self.master)
+        self.assertTrue(Usuario.objects.filter(pk=self.master.pk).exists())
+
+    def test_delete_queryset_bloqueia_master_para_admin_comum(self):
+        admin = UsuarioAdmin(Usuario, AdminSite())
+        with self.assertRaises(PermissionDenied):
+            admin.delete_queryset(
+                self.request(self.admin),
+                Usuario.objects.filter(pk=self.master.pk),
+            )
+        self.assertTrue(Usuario.objects.filter(pk=self.master.pk).exists())
+
+    def test_form_do_admin_comum_nao_oferece_perfil_master(self):
+        admin = UsuarioAdmin(Usuario, AdminSite())
+        form_class = admin.get_form(self.request(self.admin), obj=self.admin, change=True)
+        form = form_class()
+        self.assertNotIn('master', [valor for valor, _ in form.fields['perfil'].choices])
+        self.assertTrue(form.fields['is_superuser'].disabled)
+
+    def test_form_do_master_mantem_opcao_master(self):
+        admin = UsuarioAdmin(Usuario, AdminSite())
+        form_class = admin.get_form(self.request(self.master), obj=self.master, change=True)
+        form = form_class()
+        self.assertIn('master', [valor for valor, _ in form.fields['perfil'].choices])
+        self.assertFalse(form.fields['is_superuser'].disabled)
+
+    def test_form_de_criacao_nao_oferece_perfil_master_ao_admin_comum(self):
+        admin = UsuarioAdmin(Usuario, AdminSite())
+        form_class = admin.get_form(self.request(self.admin))
+        form = form_class()
+        self.assertIn('perfil', form.fields)
+        self.assertNotIn('master', [valor for valor, _ in form.fields['perfil'].choices])
+
+        form_master = admin.get_form(self.request(self.master))()
+        self.assertIn('master', [valor for valor, _ in form_master.fields['perfil'].choices])
 
 
 class UltimoAdministradorConcorrenciaTests(TestCase):

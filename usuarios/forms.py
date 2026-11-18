@@ -1,8 +1,15 @@
 from django import forms
 from django.contrib.auth import password_validation
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm, UserChangeForm
+from django.contrib.auth.forms import (
+    AdminUserCreationForm,
+    AuthenticationForm,
+    UserChangeForm,
+    UserCreationForm,
+)
 from django.core.exceptions import ValidationError
+
 from core.texto import normalizar_telefone
+
 from .models import Usuario
 from .regras import campo_administrador_invalido, validar_ultimo_administrador
 
@@ -185,6 +192,30 @@ class UsuarioEdicaoForm(UserChangeForm):
         return dados
 
 
+class UsuarioAdminCriacaoForm(AdminUserCreationForm):
+    """Formulário de criação do admin, restrito a quem pode conceder master."""
+
+    def __init__(self, *args, solicitante=None, **kwargs):
+        self.solicitante = solicitante
+        super().__init__(*args, **kwargs)
+        if 'perfil' in self.fields and not self._solicitante_pode_master():
+            self.fields['perfil'].choices = [
+                opcao for opcao in self.fields['perfil'].choices
+                if opcao[0] != 'master'
+            ]
+
+    def _solicitante_pode_master(self):
+        return bool(self.solicitante and self.solicitante.is_master())
+
+    def clean_perfil(self):
+        perfil = self.cleaned_data.get('perfil')
+        if perfil == 'master' and not self._solicitante_pode_master():
+            raise forms.ValidationError(
+                'Apenas usuários master podem criar contas com perfil master.'
+            )
+        return perfil
+
+
 class UsuarioAdminForm(UserChangeForm):
     class Meta:
         model = Usuario
@@ -193,8 +224,26 @@ class UsuarioAdminForm(UserChangeForm):
         # sincronizado no ``Usuario.save()``.
         exclude = ('is_active',)
 
+    def __init__(self, *args, solicitante=None, **kwargs):
+        self.solicitante = solicitante
+        super().__init__(*args, **kwargs)
+        if solicitante is not None and not solicitante.is_master():
+            if 'perfil' in self.fields:
+                self.fields['perfil'].choices = [
+                    opcao for opcao in self.fields['perfil'].choices
+                    if opcao[0] != 'master'
+                ]
+            if 'is_superuser' in self.fields:
+                self.fields['is_superuser'].disabled = True
+
     def clean(self):
         dados = super().clean()
+        if (self.instance.pk and self.instance.is_master()
+                and self.solicitante is not None
+                and not self.solicitante.is_master()):
+            raise forms.ValidationError(
+                'Apenas usuários master podem editar contas master ou superusuário.'
+            )
         perfil = dados.get('perfil')
         ativo = dados.get('ativo')
         is_superuser = dados.get('is_superuser', self.instance.is_superuser)

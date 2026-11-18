@@ -147,6 +147,19 @@ class AnexosTests(TestCase):
         self.assertEqual(VersaoProntuario.objects.count(), 0)
         self.assertEqual(self.arquivos_gravados(), [])
 
+    def test_imagem_com_conteudo_divergente_da_extensao_rejeitada(self):
+        self.client.force_login(self.autor)
+        self.enviar(imagem_valida('falsa.jpg', formato='PNG', content_type='image/jpeg'))
+        self.assertEqual(AnexoProntuario.objects.count(), 0)
+        self.assertEqual(self.arquivos_gravados(), [])
+
+    def test_imagem_acima_do_limite_de_pixels_rejeitada(self):
+        self.client.force_login(self.autor)
+        with override_settings(ANEXO_MAX_PIXELS=100):
+            self.enviar(imagem_valida())
+        self.assertEqual(AnexoProntuario.objects.count(), 0)
+        self.assertEqual(self.arquivos_gravados(), [])
+
     def test_profissional_sem_vinculo_recebe_404(self):
         self.client.force_login(self.fora)
         self.assertEqual(self.enviar(pdf_valido()).status_code, 404)

@@ -171,6 +171,17 @@ class RelatorioAuditoriaTests(AuditoriaBaseTests):
         self.assertNotIn('TEXTO_CLINICO_SIGILOSO', detalhes)
         self.assertNotIn('CONDUTA_SIGILOSA', detalhes)
 
+    def test_falha_de_auditoria_bloqueia_relatorio(self):
+        self.client.force_login(self.profissional)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.post(reverse('relatorios_prontuarios'), {
+                        'paciente': self.paciente.pk,
+                        'profissional': [self.profissional.pk],
+                        'formato': 'pdf',
+                    })
+
 
 class AnexoAuditoriaTests(AuditoriaBaseTests):
     def setUp(self):
@@ -208,6 +219,13 @@ class AnexoAuditoriaTests(AuditoriaBaseTests):
         self.assertEqual(log.paciente, self.paciente)
         self.assertEqual(log.ip, IP)
         self.assertEqual(log.detalhes['anexo_id'], self.anexo.pk)
+
+    def test_falha_de_auditoria_bloqueia_download(self):
+        self.client.force_login(self.profissional)
+        with patch.object(LogAuditoria.objects, 'create', side_effect=RuntimeError('falha')):
+            with self.assertLogs('auditoria.services', level='ERROR'):
+                with self.assertRaises(FalhaAuditoriaObrigatoria):
+                    self.get(reverse('baixar_anexo', args=[self.prontuario.pk, self.anexo.pk]))
 
 
 class EscritaProntuarioAuditoriaTests(AuditoriaBaseTests):

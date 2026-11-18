@@ -2,7 +2,6 @@ from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
 
-from django.contrib.admin.sites import AdminSite
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError
@@ -10,12 +9,13 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .admin import TentativaAcessoAdmin, UsuarioAdmin
-from . import seguranca
-from .forms import UsuarioCriacaoForm, UsuarioEdicaoForm
-from .models import TentativaAcesso, Usuario
 from auditoria.models import LogAuditoria
 from auditoria.services import FalhaAuditoriaObrigatoria
+
+from . import seguranca
+from .admin import TentativaAcessoAdmin, UsuarioAdmin
+from .forms import UsuarioCriacaoForm, UsuarioEdicaoForm
+from .models import TentativaAcesso, Usuario
 
 
 class UsuarioTelefoneTests(TestCase):

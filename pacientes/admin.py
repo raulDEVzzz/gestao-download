@@ -34,11 +34,15 @@ class PacienteAdmin(admin.ModelAdmin):
     date_hierarchy = 'data_nascimento'
 
     def save_model(self, request, obj, form, change):
+        nome_anterior = getattr(form, '_foto_original', '')
         super().save_model(request, obj, form, change)
+        storage = obj._meta.get_field('foto').storage
         nome_removido = getattr(form, '_foto_removida', '')
         if nome_removido:
-            storage = obj._meta.get_field('foto').storage
             transaction.on_commit(lambda: storage.delete(nome_removido))
+        elif (form.files.get('foto') and nome_anterior
+                and obj.foto.name != nome_anterior):
+            transaction.on_commit(lambda: storage.delete(nome_anterior))
 
     def has_delete_permission(self, request, obj=None):
         return False

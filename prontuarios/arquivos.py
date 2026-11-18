@@ -37,16 +37,35 @@ def _extensao(arquivo):
     return os.path.splitext(arquivo.name)[1].lower().lstrip('.')
 
 
+FORMATOS_POR_EXTENSAO = {
+    'png': {'PNG'},
+    'jpg': {'JPEG'},
+    'jpeg': {'JPEG'},
+    'webp': {'WEBP'},
+}
+
+
 def _validar_pdf(arquivo):
     if arquivo.read(4) != b'%PDF':
         raise ValidationError('O arquivo não é um PDF válido.')
 
 
-def _validar_imagem(arquivo):
+def _validar_imagem(arquivo, extensao):
+    max_pixels = getattr(settings, 'ANEXO_MAX_PIXELS', 50 * 1000 * 1000)
     try:
         imagem = Image.open(arquivo)
+        if imagem.width * imagem.height > max_pixels:
+            raise ValidationError(
+                f'A imagem excede o limite de {max_pixels} pixels.'
+            )
+        if imagem.format not in FORMATOS_POR_EXTENSAO[extensao]:
+            raise ValidationError(
+                'O conteúdo do arquivo não corresponde à extensão informada.'
+            )
         imagem.verify()
-    except Exception:
+    except Image.DecompressionBombError:
+        raise ValidationError('A imagem tem dimensões excessivas.')
+    except (OSError, ValueError, SyntaxError):
         raise ValidationError('A imagem está corrompida ou inválida.')
 
 
@@ -79,7 +98,7 @@ def validar_arquivo(arquivo):
         if extensao == 'pdf':
             _validar_pdf(arquivo)
         elif extensao in {'png', 'jpg', 'jpeg', 'webp'}:
-            _validar_imagem(arquivo)
+            _validar_imagem(arquivo, extensao)
         else:
             _validar_documento(arquivo, extensao)
     finally:

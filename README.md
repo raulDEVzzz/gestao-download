@@ -133,3 +133,21 @@ Todos os perfis autenticados acessam o painel inicial, o próprio perfil, a troc
 - Crie um banco novo, sem os dados de demonstração usados no desenvolvimento.
 - Revise a política de privacidade, o consentimento LGPD e quem terá acesso aos dados clínicos.
 - Mantenha `VIACEP_ATIVO=False` se a ONG não quiser que o CEP digitado seja enviado a um serviço externo.
+
+### Arquivos estáticos em produção
+
+Com `DEBUG=False` o Django não serve `/static/`. Antes de iniciar o serviço, rode:
+
+```bash
+python manage.py collectstatic --noinput
+```
+
+Depois publique `staticfiles/` pelo proxy reverso. Exemplo em Nginx:
+
+```nginx
+location /static/ {
+    alias /caminho/para/o/projeto/staticfiles/;
+}
+```
+
+Como alternativa, instale `whitenoise` e adicione `WhiteNoiseMiddleware` logo após `SecurityMiddleware`.

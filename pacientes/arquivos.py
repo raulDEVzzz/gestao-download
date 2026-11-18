@@ -93,12 +93,17 @@ def _sanitizar_imagem(arquivo, extensao):
         if imagem.mode != modo:
             imagem = imagem.convert(modo)
 
-        # Uma imagem nova não carrega info/EXIF/ICC da original.
-        limpa = Image.new(modo, imagem.size)
-        limpa.paste(imagem)
+        formato = FOTO_FORMATOS[extensao]
+        if formato == 'JPEG' and modo == 'RGBA':
+            # JPEG não tem canal alfa: achata sobre branco em vez de falhar.
+            limpa = Image.new('RGB', imagem.size, (255, 255, 255))
+            limpa.paste(imagem, mask=imagem.split()[-1])
+        else:
+            # Uma imagem nova não carrega info/EXIF/ICC da original.
+            limpa = Image.new(modo, imagem.size)
+            limpa.paste(imagem)
 
         buffer = BytesIO()
-        formato = FOTO_FORMATOS[extensao]
         limpa.save(buffer, format=formato, **_opcoes_gravacao(formato))
     except (OSError, ValueError, SyntaxError, TypeError):
         raise ValidationError('A foto está corrompida ou inválida.')

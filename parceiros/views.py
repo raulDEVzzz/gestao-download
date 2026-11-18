@@ -68,12 +68,14 @@ def lista_parceiros(request):
 
     parceiros = Parceiro.objects.all()
     if ativo != 'todos':
-        parceiros = parceiros.filter(ativo=ativo == 'ativos')
+        esta_ativo = ativo == 'ativos'
+        parceiros = parceiros.filter(ativo=esta_ativo)
     if tipo:
         parceiros = parceiros.filter(tipo=tipo)
     if query:
         parceiros = parceiros.filter(pk__in=pks_com_texto_normalizado(
             parceiros, query, 'nome', 'documento', 'contato_responsavel', 'email',
+            campos_documento=('documento',),
         ))
 
     page_obj = Paginator(parceiros.order_by('nome'), 12).get_page(request.GET.get('page'))
