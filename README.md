@@ -122,7 +122,8 @@ Todos os perfis autenticados acessam o painel inicial, o próprio perfil, a troc
 | `templates/` | Páginas HTML organizadas por app. |
 | `static/` | CSS, JavaScript, imagens e bibliotecas locais em `static/vendor/`. |
 | `media/` e `private_media/` | Arquivos enviados. Fotos e anexos clínicos ficam em `private_media/`, fora do acesso público. |
-| `backups/`, `tmp/`, `scratch/` | Áreas locais de apoio; não são versionadas. |
+| `docs/` | Histórico do projeto: diagnóstico, plano, apresentação, revisão de código e métricas de SQA. |
+| `backups/` | Área local de backups; não versionada. |
 
 ## Antes de usar com dados reais
 

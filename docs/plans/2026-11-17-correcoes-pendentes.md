@@ -1,7 +1,7 @@
 # Plano — correções pendentes da revisão
 
 > Estado em 17/11/2026. Nenhum código foi alterado nesta etapa.
-> Os 10 lotes do `revisao.md` já foram revisados. PA-02 foi corrigido no commit
+> Os 10 lotes do `docs/revisao.md` já foram revisados. PA-02 foi corrigido no commit
 > `e936cb8` (auditoria de parceiros + testes), portanto restam **15 achados**,
 > não 16.
 
@@ -16,7 +16,7 @@
 | 5 | F-03, PA-03, P-07, G-03 | Listas, busca e acessibilidade | 1–1,5 dia |
 
 A ordem prioriza consequência real, não apenas a prioridade original do
-`revisao.md`: P-08 e U-06 têm impacto prático maior do que o rótulo “baixa”
+`docs/revisao.md`: P-08 e U-06 têm impacto prático maior do que o rótulo “baixa”
 sugere. Dentro de cada onda, a ordem listada é a ordem de execução.
 
 Cada onda deve terminar com testes, `check`, `makemigrations --check --dry-run`
