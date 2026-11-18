@@ -139,7 +139,3 @@ def motivos_bloqueio(usuario, ip, agora):
     if (usuario.is_profissional() or usuario.is_recepcionista()) and not horario_permitido(agora):
         motivos.append('horario')
     return motivos
-
-
-def acesso_permitido(usuario, ip, agora):
-    return not motivos_bloqueio(usuario, ip, agora)

@@ -1,4 +1,5 @@
 from django.core.exceptions import PermissionDenied
+
 from .models import Paciente
 
 
@@ -15,11 +16,6 @@ def pacientes_visiveis(user):
     if user.is_profissional():
         return Paciente.objects.filter(profissionais=user)
     return Paciente.objects.none()
-
-
-def exigir_acesso_clinico(user):
-    if not acesso_clinico(user):
-        raise PermissionDenied('Acesso clínico restrito.')
 
 
 def pode_ler_prontuarios(user):

@@ -64,10 +64,10 @@ Nenhum valor real deve ser versionado. O arquivo `.env.example` serve apenas de 
 | `DATABASE_URL` | Endereço do PostgreSQL. Vazio usa o arquivo `db.sqlite3`. |
 | `FOTO_MAX_PIXELS` | Limite de pixels da foto original, checado antes de decodificar. Padrão: `50000000` (50 MP). |
 | `SESSION_TIMEOUT_SEGUNDOS` | Tempo de inatividade até encerrar a sessão. Padrão: `1800` (30 minutos). |
-| `ACESSO_RESTRITO_ATIVO` | Ativa a restrição de horário e rede para profissionais e recepção. Padrão: `False`. Administradores não são restringidos. |
+| `ACESSO_RESTRITO_ATIVO` | Ativa a restrição de horário para profissionais e recepção. Padrão: `False`. Administradores não são restringidos. |
 | `ACESSO_HORARIO_INICIO` | Início do horário permitido, no formato `HH:MM`. Padrão: `08:00`, somente de segunda a sexta. |
 | `ACESSO_HORARIO_FIM` | Fim do horário permitido, no formato `HH:MM`. Padrão: `18:00`. |
-| `ACESSO_REDES_PERMITIDAS` | Redes autorizadas em formato CIDR, separadas por vírgula. Aplicado ao perfil profissional. |
+| `ACESSO_REDES_PERMITIDAS` | Redes em formato CIDR, validadas no startup. Mantida para `ip_permitido()`; não é usada na restrição de acesso por horário. |
 | `TRUSTED_PROXIES` | IPs de proxies confiáveis que podem informar o IP real pelo cabeçalho `X-Forwarded-For`. |
 | `VIACEP_ATIVO` | `False` (padrão) mantém o CEP como campo manual e não faz requisição externa. `True` mostra o botão de busca e consulta `viacep.com.br` pelo navegador. |
 | `SECURE_SSL_REDIRECT` | Redireciona HTTP para HTTPS. Padrão: `True` quando `DEBUG=False`. |
