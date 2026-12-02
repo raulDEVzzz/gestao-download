@@ -1,0 +1,4 @@
+# Dependências da variante gratuita (Render + Neon + Cloudflare R2).
+# Usa gunicorn do requirements-prod.txt e adiciona o storage S3.
+-r requirements-prod.txt
+django-storages[s3]==1.14.6

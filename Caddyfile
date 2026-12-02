@@ -1,0 +1,26 @@
+# SITE_ADDRESS vem do .env.production.
+# Com domínio (ex.: sistema.exemplo.org.br) o Caddy emite HTTPS sozinho.
+# Para teste local, use SITE_ADDRESS=:80.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Arquivos estáticos coletados pelo collectstatic (volume compartilhado).
+	handle_path /static/* {
+		root * /srv/static
+		file_server
+	}
+
+	handle {
+		reverse_proxy web:8000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

@@ -60,8 +60,38 @@ if SECURE_HSTS_SECONDS < 0:
     raise ImproperlyConfigured('SECURE_HSTS_SECONDS não pode ser negativo.')
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', False)
 SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', False)
+# Caminhos isentos do redirecionamento HTTPS (ex.: health check interno do
+# Render, que chega por HTTP). O Django compara sem a barra inicial.
+SECURE_REDIRECT_EXEMPT = [
+    item.strip()
+    for item in os.getenv('SECURE_REDIRECT_EXEMPT', '').split(',')
+    if item.strip()
+]
 if env_bool('USE_X_FORWARDED_PROTO', False):
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Origens confiáveis para POST atrás do proxy HTTPS (Caddy/Nginx).
+# Ex.: CSRF_TRUSTED_ORIGINS=https://sistema.exemplo.org.br
+CSRF_TRUSTED_ORIGINS = [
+    item.strip()
+    for item in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if item.strip()
+]
+for origem in CSRF_TRUSTED_ORIGINS:
+    if not origem.startswith(('https://', 'http://')):
+        raise ImproperlyConfigured(
+            f'CSRF_TRUSTED_ORIGINS inválido: {origem!r}. Use o formato https://dominio.'
+        )
+
+# Render injeta o domínio público nesta variável. Aproveitamos para liberar
+# ALLOWED_HOSTS e CSRF sem duplicar configuração no painel.
+RENDER_EXTERNAL_HOSTNAME = os.getenv('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if RENDER_EXTERNAL_HOSTNAME:
+    if RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    origem_render = f'https://{RENDER_EXTERNAL_HOSTNAME}'
+    if origem_render not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(origem_render)
 
 # Garante visibilidade dos diagnósticos de startup também com DEBUG=False,
 # quando o handler padrão do Django fica restrito a DEBUG=True.
@@ -109,6 +139,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -182,6 +213,13 @@ else:
     raise ImproperlyConfigured(
         'Defina DATABASE_URL em produção ou ALLOW_SQLITE=True para usar SQLite explicitamente.'
     )
+
+# O Postgres do docker-compose roda sem SSL na rede interna. DB_SSLMODE=disable
+# permite esse cenário sem editar a URL. Em Neon/Supabase mantenha o padrão
+# (require), que é o valor já aplicado por parse_database_url().
+DB_SSLMODE = os.getenv('DB_SSLMODE', '').strip()
+if DATABASE_URL and DB_SSLMODE:
+    DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = DB_SSLMODE
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},

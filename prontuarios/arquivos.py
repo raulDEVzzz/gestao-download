@@ -3,26 +3,107 @@ import uuid
 import zipfile
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
-from django.core.files.storage import FileSystemStorage
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.files.storage import FileSystemStorage, Storage
 from PIL import Image
 
 
-class PrivateFileStorage(FileSystemStorage):
-    def __init__(self):
-        super().__init__(base_url=None)
+def _usar_s3():
+    return os.getenv('PRIVATE_STORAGE_BACKEND', 'local').strip().lower() == 's3'
 
-    @property
-    def base_location(self):
-        return settings.PRIVATE_MEDIA_ROOT
+
+_s3_backend = None
+
+
+def _storage_s3():
+    """Instancia (uma vez) o backend S3/R2 usado pelos arquivos privados."""
+    global _s3_backend
+    if _s3_backend is None:
+        obrigatorias = ('S3_BUCKET_NAME', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY')
+        faltando = [nome for nome in obrigatorias if not os.getenv(nome)]
+        if faltando:
+            raise ImproperlyConfigured(
+                'PRIVATE_STORAGE_BACKEND=s3 exige: ' + ', '.join(faltando)
+            )
+        from storages.backends.s3 import S3Storage
+
+        _s3_backend = S3Storage(
+            bucket_name=os.environ['S3_BUCKET_NAME'],
+            access_key=os.environ['S3_ACCESS_KEY_ID'],
+            secret_key=os.environ['S3_SECRET_ACCESS_KEY'],
+            endpoint_url=os.getenv('S3_ENDPOINT') or None,
+            region_name=os.getenv('S3_REGION', 'auto'),
+            location=os.getenv('S3_PRIVATE_PREFIX', 'private').strip('/'),
+            default_acl=None,
+            querystring_auth=False,
+            file_overwrite=False,
+        )
+    return _s3_backend
+
+
+class PrivateFileStorage(Storage):
+    """Arquivos privados: disco local (padrão) ou S3/R2.
+
+    O caminho de importação é o mesmo usado pelos models, então nenhuma
+    migração é necessária. Com ``PRIVATE_STORAGE_BACKEND=s3`` os arquivos vão
+    para um bucket privado e continuam sendo servidos apenas pelas views do
+    sistema — nunca por URL pública.
+
+    O backend local é resolvido a cada operação para respeitar
+    ``override_settings(PRIVATE_MEDIA_ROOT=...)`` nos testes.
+    """
+
+    def _backend(self):
+        if _usar_s3():
+            return _storage_s3()
+        return FileSystemStorage(location=settings.PRIVATE_MEDIA_ROOT, base_url=None)
+
+    def open(self, name, mode='rb'):
+        return self._backend().open(name, mode)
+
+    def save(self, name, content, max_length=None):
+        return self._backend().save(name, content, max_length=max_length)
+
+    def delete(self, name):
+        return self._backend().delete(name)
+
+    def exists(self, name):
+        return self._backend().exists(name)
+
+    def listdir(self, path):
+        return self._backend().listdir(path)
+
+    def size(self, name):
+        return self._backend().size(name)
 
     @property
     def location(self):
-        return os.path.abspath(self.base_location)
+        return self._backend().location
 
-    @property
-    def base_url(self):
-        return None
+    def url(self, name):
+        # Arquivos privados só saem pelas views com checagem de permissão.
+        raise ValueError('This file is not accessible via a URL.')
+
+    def path(self, name):
+        return self._backend().path(name)
+
+    def get_available_name(self, name, max_length=None):
+        return self._backend().get_available_name(name, max_length=max_length)
+
+    def generate_filename(self, filename):
+        return self._backend().generate_filename(filename)
+
+    def get_valid_name(self, name):
+        return self._backend().get_valid_name(name)
+
+    def get_accessed_time(self, name):
+        return self._backend().get_accessed_time(name)
+
+    def get_created_time(self, name):
+        return self._backend().get_created_time(name)
+
+    def get_modified_time(self, name):
+        return self._backend().get_modified_time(name)
 
     def deconstruct(self):
         return ('prontuarios.arquivos.PrivateFileStorage', [], {})

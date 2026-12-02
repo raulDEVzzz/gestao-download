@@ -6,7 +6,7 @@ O projeto usa Django 5.2, SQLite por padrão e PostgreSQL quando configurado. Os
 
 ## Requisitos
 
-- Python 3.11 ou superior (versão testada: 3.11.9)
+- Python 3.11 ou superior (testado em 3.13.17; o Render usa 3.12.8)
 - pip
 - Windows, macOS ou Linux
 - SQLite (já incluído no Python) ou PostgreSQL
@@ -97,6 +97,15 @@ python manage.py test
 
 Os testes usam um banco separado e não alteram os dados locais. `makemigrations --check --dry-run` confirma que não há alterações de modelo sem migração.
 
+## Deploy
+
+Dois caminhos documentados:
+
+- **VPS com domínio próprio (recomendado para dados reais):** [`DEPLOY.md`](DEPLOY.md) — Docker Compose + Caddy + PostgreSQL, ~R$ 45/mês, backup automatizado.
+- **Validação gratuita (Render + Neon + Cloudflare R2):** [`DEPLOY-GRATIS.md`](DEPLOY-GRATIS.md) — R$ 0/mês, com os limites do plano free. Use apenas dados fictícios; o Render free não é indicado para produção.
+
+O código é o mesmo nos dois caminhos; mudam as variáveis de ambiente e o storage dos arquivos privados (`PRIVATE_STORAGE_BACKEND=local` na VPS, `s3` no Render).
+
 ## Perfis de usuário e acessos
 
 | Perfil | O que acessa |
@@ -132,6 +141,7 @@ do sistema, revisão de código, métricas de SQA e registro histórico.
 
 ## Antes de usar com dados reais
 
+- Para dados reais de pacientes, use a VPS no Brasil ([`DEPLOY.md`](DEPLOY.md)). A variante gratuita ([`DEPLOY-GRATIS.md`](DEPLOY-GRATIS.md)) serve apenas para validação com dados fictícios.
 - Publique somente com HTTPS e `DEBUG=False`.
 - Defina uma `SECRET_KEY` própria, longa e secreta, e um `ALLOWED_HOSTS` explícito.
 - Use PostgreSQL em produção e configure um servidor WSGI/ASGI adequado; o `runserver` é apenas para desenvolvimento.
@@ -156,4 +166,4 @@ location /static/ {
 }
 ```
 
-Como alternativa, instale `whitenoise` e adicione `WhiteNoiseMiddleware` logo após `SecurityMiddleware`.
+O projeto já inclui **WhiteNoise** (`whitenoise.middleware.WhiteNoiseMiddleware` logo após `SecurityMiddleware`), então o próprio processo entrega `staticfiles/` quando não há um proxy reverso — é o caso do Render. Na VPS, o Caddy serve `/static/*` diretamente do volume e o WhiteNoise fica apenas como fallback.

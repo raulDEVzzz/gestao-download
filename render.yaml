@@ -1,0 +1,105 @@
+# Blueprint do Render para validação gratuita com a equipe.
+# Banco: Neon (Postgres free) — o Postgres free do Render expira em 30 dias.
+# Arquivos: Cloudflare R2 (bucket privado) — o disco do Render free é efêmero.
+#
+# Antes do deploy, preencha as variáveis marcadas com sync: false no painel.
+
+services:
+  - type: web
+    name: gestao-download
+    runtime: python
+    plan: free
+    region: virginia
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r requirements-free.txt && python manage.py collectstatic --noinput
+    startCommand: >-
+      python manage.py migrate --noinput &&
+      python manage.py criar_admin &&
+      gunicorn core.wsgi:application --bind 0.0.0.0:$PORT
+      --workers 2 --timeout 120 --access-logfile - --error-logfile -
+    healthCheckPath: /healthz/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        sync: false
+      # Administrador inicial (criar_admin é idempotente). Depois do primeiro
+      # deploy, você pode apagar ADMIN_PASSWORD do painel.
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+      # O host público (.onrender.com) é adicionado automaticamente por
+      # core/settings.py a partir de RENDER_EXTERNAL_HOSTNAME.
+      - key: ALLOWED_HOSTS
+        value: 127.0.0.1
+      - key: CSRF_TRUSTED_ORIGINS
+        value: ""
+      - key: USE_X_FORWARDED_PROTO
+        value: "True"
+      # Redireciona HTTP->HTTPS no Django. O /healthz/ é isento porque o
+      # health check interno do Render chega por HTTP.
+      - key: SECURE_SSL_REDIRECT
+        value: "True"
+      - key: SECURE_REDIRECT_EXEMPT
+        value: "^healthz/$"
+      - key: SESSION_COOKIE_SECURE
+        value: "True"
+      - key: CSRF_COOKIE_SECURE
+        value: "True"
+      - key: SECURE_HSTS_SECONDS
+        value: "31536000"
+      - key: SECURE_HSTS_INCLUDE_SUBDOMAINS
+        value: "True"
+      - key: ALLOW_SQLITE
+        value: "False"
+      # Arquivos privados no R2 (bucket privado; servidos só pelas views).
+      - key: PRIVATE_STORAGE_BACKEND
+        value: s3
+      - key: S3_BUCKET_NAME
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_PRIVATE_PREFIX
+        value: private
+      - key: TRUSTED_PROXIES
+        value: ""
+      - key: ACESSO_RESTRITO_ATIVO
+        value: "False"
+      - key: ACESSO_HORARIO_INICIO
+        value: "08:00"
+      - key: ACESSO_HORARIO_FIM
+        value: "18:00"
+      - key: SESSION_TIMEOUT_SEGUNDOS
+        value: "1800"
+      - key: VIACEP_ATIVO
+        value: "True"
+      - key: ENTIDADE_NOME
+        value: Associação Download de Apoio à Síndrome de Down
+      - key: ENTIDADE_CNPJ
+        value: 31.493.142/0001-61
+      - key: ENTIDADE_ENDERECO
+        value: Rua Lapa, 233, Centro, Apucarana - PR, CEP 86800-310
+      - key: ENTIDADE_TELEFONE
+        value: (43) 99161-3506
+      - key: ENTIDADE_EMAIL
+        value: ""
+      - key: ENTIDADE_LOGO
+        value: static/img/logo_equipe_relatorio.png
+      - key: WHATSAPP_MENSAGEM_ANIVERSARIO
+        value: Olá, {nome}! Feliz aniversário! Com carinho, {entidade}.

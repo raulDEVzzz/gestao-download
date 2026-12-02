@@ -1,0 +1,3 @@
+# Dependências que só existem no servidor Linux (não instalar no Windows).
+-r requirements.txt
+gunicorn==23.0.0
