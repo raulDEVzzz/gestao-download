@@ -61,7 +61,7 @@ Este documento resume o que o sistema já faz hoje e as decisões que ainda depe
 - Exigência de senha forte. A senha definida pela administração é provisória e deve ser trocada no primeiro acesso.
 - Sessão encerrada por inatividade, com padrão de 30 minutos.
 - Bloqueio temporário após várias tentativas de login erradas.
-- Restrição opcional de horário para profissionais e recepção. Para profissionais, também é possível exigir uma rede autorizada. Quando ativada, funciona de segunda a sexta, dentro do horário configurado. A administração não é restringida.
+- Restrição opcional de horário para profissionais e recepção. Quando ativada, funciona de segunda a sexta, dentro do horário configurado (padrão: 08:00–18:00, horário de Brasília). A administração e o perfil master não são restringidos. A restrição por rede de origem não é aplicada; a lista de redes é mantida apenas para validação interna.
 
 ### Auditoria
 
@@ -93,7 +93,7 @@ Este documento resume o que o sistema já faz hoje e as decisões que ainda depe
 | Perfil | Acesso |
 |---|---|
 | Master e administrador | Pacientes, prontuários (ver, editar e cuidar dos anexos, sem criar novos registros clínicos), relatórios, aniversários, parceiros, financeiro, usuários e auditoria. |
-| Profissional de saúde | Painel, seus pacientes vinculados, diretório para pedir novos vínculos, prontuários dos pacientes vinculados e relatórios desses pacientes. Não acessa parceiros, financeiro, usuários nem auditoria. Pode ter restrição de horário e de rede. |
+| Profissional de saúde | Painel, seus pacientes vinculados, diretório para pedir novos vínculos, prontuários dos pacientes vinculados e relatórios desses pacientes. Não acessa parceiros, financeiro, usuários nem auditoria. Pode ter restrição de horário. |
 | Recepcionista | Painel, dados administrativos de todos os pacientes e aniversários, cadastro de novos pacientes, análise de solicitações de vínculo, consulta somente leitura de prontuários (lista, detalhe e anexos), relatórios (PDF/DOCX), parceiros e financeiro com acesso total. Não cria, edita nem exclui registros clínicos. Não acessa usuários nem auditoria. Não edita pacientes. Pode ter restrição de horário. |
 
 Todos os perfis podem ver o próprio perfil e trocar a própria senha.
@@ -102,7 +102,7 @@ Todos os perfis podem ver o próprio perfil e trocar a própria senha.
 
 ### Onde hospedar
 
-O sistema pode ficar em um computador/servidor dentro da ONG ou em um serviço de hospedagem na internet. A escolha muda o custo, a disponibilidade e a forma de proteger o acesso. Se a ONG quiser usar a restrição por rede local para profissionais, o servidor precisa estar na rede da ONG ou o acesso de fora precisa passar por uma VPN (acesso seguro de fora à rede da ONG).
+O sistema pode ficar em um computador/servidor dentro da ONG ou em um serviço de hospedagem na internet. A escolha muda o custo, a disponibilidade e a forma de proteger o acesso.
 
 ### Backup automático
 
@@ -116,9 +116,9 @@ O sistema não se comunica com o Google Forms. A ONG precisa decidir se continua
 
 O sistema guarda dados pessoais e dados de saúde. A ONG precisa definir o texto da política de privacidade, como o consentimento será coletado e registrado, por quanto tempo os dados serão guardados e quem responderá pelos pedidos de acesso, correção ou exclusão.
 
-### Horário e rede para profissionais
+### Horário de acesso para profissionais
 
-A restrição de horário e rede existe, mas vem desligada. A ONG precisa decidir se vai usá-la, qual será o horário permitido e quais redes serão autorizadas, considerando o trabalho remoto e o acesso por celular.
+A restrição de horário existe, mas vem desligada. A ONG precisa decidir se vai usá-la e qual será o horário permitido, considerando o trabalho remoto e o acesso por celular.
 
 ### Autenticação em dois fatores
 
