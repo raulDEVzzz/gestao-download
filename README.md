@@ -113,7 +113,7 @@ O código é o mesmo nos dois caminhos; mudam as variáveis de ambiente e o stor
 | Master | Mesmas permissões administrativas do administrador. |
 | Administrador | Todos os pacientes, dados clínicos, prontuários, relatórios, parceiros, financeiro, usuários e auditoria. Pode cadastrar e editar pacientes e usuários. |
 | Profissional de Saúde | Apenas os pacientes vinculados a ele. Pode consultar o diretório de todos os pacientes e solicitar vínculo, mas o cadastro completo e os prontuários só ficam disponíveis após aprovação. Pode criar registros clínicos, consultar os registros da equipe para o mesmo paciente e gerar relatórios. Edita apenas os próprios registros. Não acessa parceiros, financeiro, usuários ou auditoria. |
-| Recepcionista | Todos os pacientes, para dados administrativos e aniversários no seu escopo. Pode cadastrar novos pacientes (sem editar os existentes), aprovar ou recusar solicitações de vínculo, gerar relatórios em PDF/DOCX e gerenciar parceiros e o financeiro com acesso total. Não acessa as telas de prontuários (não cria, edita nem consulta registros), mas pode gerar relatórios em PDF/DOCX, com cada geração registrada na auditoria. Não acessa usuários nem auditoria. |
+| Recepcionista | Todos os pacientes, para dados administrativos e aniversários no seu escopo. Pode cadastrar novos pacientes (sem editar os existentes), aprovar ou recusar solicitações de vínculo, consultar a lista e os detalhes de prontuários (somente leitura, incluindo download de anexos) e gerar relatórios em PDF/DOCX, com cada geração registrada na auditoria. Pode gerenciar parceiros e o financeiro com acesso total. Não cria, edita nem exclui registros clínicos. Não acessa usuários nem auditoria. |
 
 Todos os perfis autenticados acessam o painel inicial, o próprio perfil, a troca de senha e a página "Sobre a ONG". As fotos de pacientes e os anexos de prontuário são servidos por rotas privadas, com verificação de permissão.
 
@@ -131,13 +131,13 @@ Todos os perfis autenticados acessam o painel inicial, o próprio perfil, a troc
 | `templates/` | Páginas HTML organizadas por app. |
 | `static/` | CSS, JavaScript, imagens e bibliotecas locais em `static/vendor/`. |
 | `media/` e `private_media/` | Arquivos enviados. Fotos e anexos clínicos ficam em `private_media/`, fora do acesso público. |
-| `docs/` | Histórico do projeto: diagnóstico, plano, apresentação, revisão de código e métricas de SQA. |
+| `docs/` | Funcionalidades atuais do sistema e decisões de produto. |
 | `backups/` | Área local de backups; não versionada. |
 
 ## Documentação
 
-O índice dos documentos está em [`docs/README.md`](docs/README.md): estado atual
-do sistema, revisão de código, métricas de SQA e registro histórico.
+O documento [`docs/ESTADO-ATUAL.md`](docs/ESTADO-ATUAL.md) descreve o que o
+sistema faz hoje, o que ainda não faz e as decisões que dependem da ONG.
 
 ## Antes de usar com dados reais
 

@@ -23,3 +23,8 @@ __pycache__/
 
 .coverage
 .opencodereview/
+
+# Ferramentas locais de desenvolvimento (não versionadas)
+.claude/
+AGENTS.md
+CLAUDE.md

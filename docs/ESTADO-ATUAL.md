@@ -94,7 +94,7 @@ Este documento resume o que o sistema já faz hoje e as decisões que ainda depe
 |---|---|
 | Master e administrador | Pacientes, prontuários (ver, editar e cuidar dos anexos, sem criar novos registros clínicos), relatórios, aniversários, parceiros, financeiro, usuários e auditoria. |
 | Profissional de saúde | Painel, seus pacientes vinculados, diretório para pedir novos vínculos, prontuários dos pacientes vinculados e relatórios desses pacientes. Não acessa parceiros, financeiro, usuários nem auditoria. Pode ter restrição de horário e de rede. |
-| Recepcionista | Painel, dados administrativos de todos os pacientes e aniversários, cadastro de novos pacientes, análise de solicitações de vínculo, relatórios (PDF/DOCX), parceiros e financeiro com acesso total. Não acessa as telas de prontuários (não cria, edita nem consulta registros), mas pode gerar relatórios em PDF/DOCX, com cada geração registrada na auditoria. Não acessa usuários nem auditoria. Não edita pacientes. Pode ter restrição de horário. |
+| Recepcionista | Painel, dados administrativos de todos os pacientes e aniversários, cadastro de novos pacientes, análise de solicitações de vínculo, consulta somente leitura de prontuários (lista, detalhe e anexos), relatórios (PDF/DOCX), parceiros e financeiro com acesso total. Não cria, edita nem exclui registros clínicos. Não acessa usuários nem auditoria. Não edita pacientes. Pode ter restrição de horário. |
 
 Todos os perfis podem ver o próprio perfil e trocar a própria senha.
 
