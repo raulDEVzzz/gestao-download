@@ -366,6 +366,29 @@ class DashboardFinanceiroTests(TestCase):
         )
         self.assertEqual(resposta.status_code, 404)
 
+    def test_dashboard_sem_filtro_oculta_projeto_inativo(self):
+        inativo = Projeto.objects.create(
+            nome='Projeto Inativo Oculto', status='ativo', ativo=False,
+        )
+        criar_contribuicao(self.admin, projeto=inativo, valor='999.00')
+        criar_despesa(self.admin, projeto=inativo, valor='111.00')
+        criar_contribuicao(self.admin, projeto=self.projeto, valor='10.00')
+
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('dashboard_financeiro'))
+
+        self.assertNotContains(resposta, 'Projeto Inativo Oculto')
+        self.assertContains(resposta, 'Projeto Dashboard')
+        self.assertNotIn(inativo, list(resposta.context['projetos']))
+        self.assertEqual(
+            [linha['projeto'] for linha in resposta.context['por_projeto']
+             if linha['projeto'] is not None],
+            [self.projeto],
+        )
+        # Totais acompanham apenas os projetos visíveis (ativos + sem projeto).
+        self.assertEqual(resposta.context['total_recebido'], Decimal('10.00'))
+        self.assertEqual(resposta.context['total_pago'], Decimal('0.00'))
+
     def test_dashboard_exibe_links_para_projetos(self):
         criar_contribuicao(self.admin, projeto=self.projeto, valor='10.00')
         self.client.force_login(self.admin)
@@ -393,6 +416,33 @@ class FormulariosFinanceirosTests(TestCase):
             self.assertIn('valor', form.errors)
         form = DespesaForm(data=dados_despesa(valor='0.01'))
         self.assertTrue(form.is_valid(), form.errors)
+
+    def test_formularios_oferecem_apenas_projetos_ativos(self):
+        ativo = Projeto.objects.create(nome='Projeto Ativo Form', status='ativo')
+        inativo = Projeto.objects.create(
+            nome='Projeto Inativo Form', status='ativo', ativo=False,
+        )
+        for form_class in (ContribuicaoForm, DespesaForm):
+            with self.subTest(formulario=form_class.__name__):
+                opcoes = list(form_class().fields['projeto'].queryset)
+                self.assertIn(ativo, opcoes)
+                self.assertNotIn(inativo, opcoes)
+
+    def test_formulario_mantem_projeto_inativo_ja_vinculado(self):
+        admin = Usuario.objects.create_user(username='admin_form_inativo', perfil='admin')
+        inativo = Projeto.objects.create(
+            nome='Projeto Inativo Vinculado', status='ativo', ativo=False,
+        )
+        contribuicao = criar_contribuicao(admin, projeto=inativo, valor='10.00')
+        despesa = criar_despesa(admin, projeto=inativo, valor='10.00')
+        self.assertIn(
+            inativo,
+            list(ContribuicaoForm(instance=contribuicao).fields['projeto'].queryset),
+        )
+        self.assertIn(
+            inativo,
+            list(DespesaForm(instance=despesa).fields['projeto'].queryset),
+        )
 
     def test_formularios_nao_permitem_definir_status_cancelado(self):
         for form_class, dados in [

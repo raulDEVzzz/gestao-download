@@ -17,6 +17,15 @@ class ValorField(forms.DecimalField):
         return super().to_python(value)
 
 
+def _restringir_projetos_ativos(form):
+    """Oferece só projetos ativos; ao editar, mantém o já vinculado."""
+    projetos = Projeto.objects.filter(ativo=True)
+    projeto_atual_id = getattr(form.instance, 'projeto_id', None)
+    if projeto_atual_id:
+        projetos = projetos | Projeto.objects.filter(pk=projeto_atual_id)
+    form.fields['projeto'].queryset = projetos
+
+
 def _remover_status_cancelado(form):
     """Impede definir ``cancelado`` pelo formulário; só o fluxo auditado cancela."""
     campo_status = form.fields.get('status')
@@ -79,6 +88,7 @@ class ContribuicaoForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['data'].input_formats = ['%Y-%m-%d', '%d/%m/%Y']
+        _restringir_projetos_ativos(self)
         _remover_status_cancelado(self)
 
 
@@ -108,6 +118,7 @@ class DespesaForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['data'].input_formats = ['%Y-%m-%d', '%d/%m/%Y']
+        _restringir_projetos_ativos(self)
         _remover_status_cancelado(self)
 
 

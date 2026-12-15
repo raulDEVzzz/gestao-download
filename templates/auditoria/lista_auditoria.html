@@ -10,7 +10,7 @@
     <div class="card-body">
         <form method="get">
             <div class="row g-3">
-                <div class="col-md-3">
+                <div class="col-md-6 col-lg-3">
                     <label for="filtro-usuario" class="form-label">Usuário</label>
                     <select id="filtro-usuario" name="usuario" class="form-select">
                         <option value="">Todos</option>
@@ -19,7 +19,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-6 col-lg-3">
                     <label for="filtro-acao" class="form-label">Ação</label>
                     <select id="filtro-acao" name="acao" class="form-select">
                         <option value="">Todas</option>
@@ -28,15 +28,21 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-6 col-lg-3">
                     <label for="filtro-paciente" class="form-label">Paciente</label>
                     <input id="filtro-paciente" type="text" name="paciente" value="{{ filtros.paciente }}" class="form-control" placeholder="Nome ou ID" autocomplete="off">
                 </div>
-                <div class="col-md-3">
-                    <label for="filtro-inicio" class="form-label">Período</label>
-                    <div class="d-flex gap-2">
-                        <input id="filtro-inicio" type="date" name="inicio" value="{{ filtros.inicio }}" class="form-control">
-                        <input type="date" name="fim" value="{{ filtros.fim }}" class="form-control" aria-label="Data final">
+                <div class="col-md-6 col-lg-3">
+                    <span class="form-label d-block" id="filtro-periodo-label">Período</span>
+                    <div class="d-flex flex-column gap-2" role="group" aria-labelledby="filtro-periodo-label">
+                        <div>
+                            <label for="filtro-inicio" class="form-label mb-1">Data inicial</label>
+                            <input id="filtro-inicio" type="date" name="inicio" value="{{ filtros.inicio }}" class="form-control w-100">
+                        </div>
+                        <div>
+                            <label for="filtro-fim" class="form-label mb-1">Data final</label>
+                            <input id="filtro-fim" type="date" name="fim" value="{{ filtros.fim }}" class="form-control w-100">
+                        </div>
                     </div>
                 </div>
             </div>

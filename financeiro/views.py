@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
@@ -149,7 +149,14 @@ def dashboard_financeiro(request):
         despesas = despesas.filter(projeto=projeto)
         projetos = [projeto]
     else:
-        projetos = Projeto.objects.all()
+        # Sem filtro: o resumo só mostra projetos ativos. Os totais
+        # acompanham as linhas visíveis (projetos ativos + sem projeto);
+        # lançamentos de projetos inativos ficam fora do painel, mas o
+        # histórico continua acessível pela lista de projetos/detalhe.
+        projetos = Projeto.objects.filter(ativo=True)
+        visiveis = Q(projeto__isnull=True) | Q(projeto__ativo=True)
+        contribuicoes = contribuicoes.filter(visiveis)
+        despesas = despesas.filter(visiveis)
 
     resumo = resumo_financeiro(
         filtrar_periodo(contribuicoes, inicio, fim),
@@ -159,7 +166,7 @@ def dashboard_financeiro(request):
     )
     return render(request, 'financeiro/dashboard.html', {
         **resumo,
-        'projetos': Projeto.objects.all(),
+        'projetos': Projeto.objects.filter(ativo=True),
         'projeto_selecionado': projeto,
         'data_inicio': request.GET.get('data_inicio', ''),
         'data_fim': request.GET.get('data_fim', ''),
@@ -317,7 +324,7 @@ def lista_contribuicoes(request):
     page_obj = Paginator(contribuicoes, 15).get_page(request.GET.get('page'))
     return render(request, 'financeiro/lista_contribuicoes.html', {
         'page_obj': page_obj,
-        'projetos': Projeto.objects.all(),
+        'projetos': Projeto.objects.filter(ativo=True),
         'parceiros': Parceiro.objects.all(),
         'status_choices': Contribuicao.STATUS_CHOICES,
         'projeto_id': projeto_id,
@@ -449,7 +456,7 @@ def lista_despesas(request):
     page_obj = Paginator(despesas, 15).get_page(request.GET.get('page'))
     return render(request, 'financeiro/lista_despesas.html', {
         'page_obj': page_obj,
-        'projetos': Projeto.objects.all(),
+        'projetos': Projeto.objects.filter(ativo=True),
         'categorias': Despesa.CATEGORIA_CHOICES,
         'status_choices': Despesa.STATUS_CHOICES,
         'projeto_id': projeto_id,
