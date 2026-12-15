@@ -51,6 +51,16 @@ class StorageS3Tests(SimpleTestCase):
             storage.delete('private/pacientes/fotos/x.txt')
             falso.delete.assert_called_once_with('private/pacientes/fotos/x.txt')
 
+    def test_endpoint_s3_remove_sinais_e_espacos(self):
+        casos = [
+            ('https://<abc123>.r2.cloudflarestorage.com', 'https://abc123.r2.cloudflarestorage.com'),
+            ('  https://abc123.r2.cloudflarestorage.com  ', 'https://abc123.r2.cloudflarestorage.com'),
+            ('', None),
+        ]
+        for bruto, esperado in casos:
+            with self.subTest(bruto=bruto), mock.patch.dict(os.environ, {'S3_ENDPOINT': bruto}):
+                self.assertEqual(arquivos._endpoint_s3(), esperado)
+
     def test_backend_s3_exige_credenciais(self):
         with mock.patch.dict(os.environ, {'PRIVATE_STORAGE_BACKEND': 's3'}), \
                 mock.patch.object(arquivos, '_s3_backend', None), \

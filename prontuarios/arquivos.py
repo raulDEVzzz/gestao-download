@@ -12,6 +12,18 @@ def _usar_s3():
     return os.getenv('PRIVATE_STORAGE_BACKEND', 'local').strip().lower() == 's3'
 
 
+def _endpoint_s3():
+    """Endpoint do R2 limpo: sem espaços, aspas nem sinais de < >.
+
+    O guia de deploy mostra o formato ``https://<ACCOUNT_ID>.r2...``;
+    se o valor for colado no painel com os sinais, o boto3 recusa o
+    endereço ("Invalid endpoint"). Eles nunca são válidos numa URL.
+    """
+    bruto = (os.getenv('S3_ENDPOINT') or '').strip().strip('\'"')
+    bruto = bruto.replace('<', '').replace('>', '').strip()
+    return bruto or None
+
+
 _s3_backend = None
 
 
@@ -31,7 +43,7 @@ def _storage_s3():
             bucket_name=os.environ['S3_BUCKET_NAME'],
             access_key=os.environ['S3_ACCESS_KEY_ID'],
             secret_key=os.environ['S3_SECRET_ACCESS_KEY'],
-            endpoint_url=os.getenv('S3_ENDPOINT') or None,
+            endpoint_url=_endpoint_s3(),
             region_name=os.getenv('S3_REGION', 'auto'),
             location=os.getenv('S3_PRIVATE_PREFIX', 'private').strip('/'),
             default_acl=None,
