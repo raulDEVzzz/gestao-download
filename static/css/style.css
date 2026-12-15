@@ -8,6 +8,12 @@
     --sidebar-text: #cbd5e1;
     --sidebar-active: #3b82f6;
     --topbar-height: 60px;
+    /* Campos de preenchimento: borda grossa/escura + fundo claro para
+       identificar facilmente onde digitar (também para quem tem
+       pouca prática com computador). */
+    --field-border: #64748b;
+    --field-border-hover: #334155;
+    --field-bg: #fffbeb;
 }
 
 html {
@@ -287,10 +293,93 @@ body {
 }
 
 /* ===== FORMULÁRIOS ===== */
+/* Campos bem visíveis em todo o site: borda de 2px escura, fundo
+   amarelado claro ("digite aqui"), letra e altura maiores.
+   Ao clicar/digitar, o campo fica branco com anel azul — fica
+   claro em qual campo a pessoa está. Campo desabilitado/somente
+   leitura fica cinza, indicando que não é para digitar nele. */
 .form-label {
-    font-weight: 500;
-    font-size: 0.875rem;
-    margin-bottom: 0.35rem;
+    font-weight: 600;
+    font-size: 1rem;
+    color: #1e293b;
+    margin-bottom: 0.5rem;
+}
+
+.form-control:not(.form-control-sm),
+.form-select {
+    border: 2px solid var(--field-border);
+    background-color: var(--field-bg);
+    color: #1e293b;
+    font-size: 1rem;
+    min-height: 48px;
+    padding: 0.625rem 0.875rem;
+}
+
+.form-control:not(.form-control-sm):hover:not(:disabled):not([readonly]),
+.form-select:hover:not(:disabled) {
+    border-color: var(--field-border-hover);
+}
+
+.form-control:not(.form-control-sm):focus,
+.form-select:focus {
+    border-color: var(--primary);
+    background-color: #fff;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.25);
+}
+
+.form-control::placeholder {
+    color: #64748b;
+    opacity: 1;
+}
+
+.form-control:disabled,
+.form-select:disabled,
+.form-control[readonly] {
+    background-color: #e2e8f0;
+    border-color: #94a3b8;
+    color: #475569;
+}
+
+.form-control:disabled {
+    cursor: not-allowed;
+}
+
+.form-control-sm {
+    border: 2px solid var(--field-border);
+    background-color: var(--field-bg);
+}
+
+.input-group-text {
+    border: 2px solid var(--field-border);
+    background-color: #f1f5f9;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.input-group .btn {
+    border-width: 2px;
+    font-size: 1rem;
+}
+
+.form-check-input {
+    width: 1.35rem;
+    height: 1.35rem;
+    border: 2px solid var(--field-border);
+    margin-top: 0.15rem;
+}
+
+.form-check-input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.25);
+}
+
+.form-check-label {
+    font-size: 1rem;
+}
+
+/* Botões principais com altura confortável para clicar */
+.btn:not(.btn-sm) {
+    min-height: 48px;
 }
 
 .section-title {
@@ -325,7 +414,7 @@ body {
 .patient-form-page .form-control,
 .patient-form-page .form-select {
     font-size: 1rem;
-    min-height: 44px;
+    min-height: 48px;
 }
 
 .patient-form-page .form-text {
@@ -335,16 +424,16 @@ body {
 }
 
 .patient-form-page input[type="file"].form-control {
-    height: 44px;
+    height: 48px;
     padding: 0;
-    line-height: 42px;
+    line-height: 46px;
 }
 
 .patient-form-page input[type="file"].form-control::file-selector-button {
-    height: 42px;
+    height: 46px;
     margin: 0 0.75rem 0 0;
     padding: 0 0.75rem;
-    line-height: 42px;
+    line-height: 46px;
 }
 
 .patient-form-page .card-header {
@@ -363,11 +452,11 @@ body {
     position: relative;
     display: flex;
     align-items: center;
-    height: 44px;
-    border: 1px solid #dee2e6;
+    height: 48px;
+    border: 2px solid var(--field-border);
     border-radius: 0.375rem;
     overflow: hidden;
-    background: #fff;
+    background: var(--field-bg);
 }
 .photo-input {
     position: absolute;
@@ -382,9 +471,10 @@ body {
     display: flex;
     align-items: center;
     padding: 0 0.75rem;
-    background: #f8f9fa;
-    border-right: 1px solid #dee2e6;
+    background: #fff;
+    border-right: 2px solid var(--field-border);
     flex-shrink: 0;
+    font-weight: 600;
 }
 .photo-name {
     padding: 0 0.75rem;
@@ -393,8 +483,9 @@ body {
     text-overflow: ellipsis;
 }
 .photo-control:focus-within {
-    border-color: #86b7fe;
-    box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+    border-color: var(--primary);
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.25);
 }
 
 .professional-options {
@@ -408,8 +499,9 @@ body {
     align-items: center;
     gap: 0.75rem;
     padding: 0.9rem 1rem;
-    border: 1px solid #cbd5e1;
+    border: 2px solid var(--field-border);
     border-radius: 8px;
+    background: var(--field-bg);
     cursor: pointer;
     overflow-wrap: anywhere;
 }
