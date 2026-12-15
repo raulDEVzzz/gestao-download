@@ -299,7 +299,6 @@ JANELA_OBSERVACAO_FALHAS = 24 * 60 * 60
 ENTIDADE_NOME = os.getenv('ENTIDADE_NOME', '').strip()
 ENTIDADE_CNPJ = os.getenv('ENTIDADE_CNPJ', '').strip()
 ENTIDADE_ENDERECO = os.getenv('ENTIDADE_ENDERECO', '').strip()
-ENTIDADE_TELEFONE = os.getenv('ENTIDADE_TELEFONE', '').strip()
 ENTIDADE_EMAIL = os.getenv('ENTIDADE_EMAIL', '').strip()
 ENTIDADE_LOGO = os.getenv('ENTIDADE_LOGO', 'static/img/logo_equipe_relatorio.png').strip()
 WHATSAPP_MENSAGEM_ANIVERSARIO = os.getenv('WHATSAPP_MENSAGEM_ANIVERSARIO', '').strip() or (

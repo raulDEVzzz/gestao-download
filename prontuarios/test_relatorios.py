@@ -234,8 +234,9 @@ class RelatoriosTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content.startswith(b'%PDF'))
         texto = texto_pdf(response.content)
-        for valor in ['Entidade Teste', '00.000.000/0001-00', 'Rua Teste, 1', '(00) 0000-0000', 'contato@teste.org']:
+        for valor in ['Entidade Teste', '00.000.000/0001-00', 'Rua Teste, 1', 'contato@teste.org']:
             self.assertIn(valor, texto)
+        self.assertNotIn('(00) 0000-0000', texto)
         for valor in ['Paciente Relatorio', 'Nascimento', 'Idade', 'Responsável', 'Telefone', 'TEXTO_PROF1', 'CONDUTA1', 'OBS1']:
             self.assertIn(valor, texto)
         self.assertIn('Documento confidencial', texto)
@@ -243,6 +244,27 @@ class RelatoriosTests(TestCase):
         self.assertIn('1 de 1', texto)
         self.assertLess(texto.index('TEXTO_PROF1'), texto.index('TEXTO_PROF2'))
         self.assertLess(texto.index('TEXTO_PROF2'), texto.index('TEXTO_PROF3'))
+
+    def test_relatorio_mantem_telefone_do_paciente_e_oculta_o_da_entidade(self):
+        paciente = Paciente.objects.create(
+            nome='Paciente Telefone', data_nascimento='2010-01-01', sexo='M',
+            nome_responsavel='Responsavel Telefone', telefone='(00) 98888-7777',
+        )
+        paciente.profissionais.add(self.prof1)
+        Prontuario.objects.create(
+            paciente=paciente, profissional=self.prof1, data_consulta='2026-01-05',
+            evolucao='TEXTO_TELEFONE',
+        )
+        self.client.force_login(self.admin)
+        for formato in ['pdf', 'docx']:
+            with self.subTest(formato=formato):
+                response = self.client.post(reverse('relatorios_prontuarios'), self.params(
+                    formato=formato, paciente=paciente.pk,
+                ))
+                self.assertEqual(response.status_code, 200)
+                texto = texto_pdf(response.content) if formato == 'pdf' else texto_docx(response.content)
+                self.assertIn('(00) 98888-7777', texto)
+                self.assertNotIn('(00) 0000-0000', texto)
 
     def test_pdf_e_docx_incluem_queixa_principal(self):
         self.client.force_login(self.admin)
@@ -283,8 +305,9 @@ class RelatoriosTests(TestCase):
         response = self.client.post(reverse('relatorios_prontuarios'), self.params(formato='docx'))
         self.assertEqual(response.status_code, 200)
         texto = texto_docx(response.content)
-        for valor in ['Entidade Teste', '00.000.000/0001-00', 'Rua Teste, 1', '(00) 0000-0000', 'contato@teste.org']:
+        for valor in ['Entidade Teste', '00.000.000/0001-00', 'Rua Teste, 1', 'contato@teste.org']:
             self.assertIn(valor, texto)
+        self.assertNotIn('(00) 0000-0000', texto)
         for valor in ['Paciente Relatorio', 'TEXTO_PROF1', 'CONDUTA1', 'OBS1', 'Documento confidencial']:
             self.assertIn(valor, texto)
         self.assertIn('PAGE', texto)

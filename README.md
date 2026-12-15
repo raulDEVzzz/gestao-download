@@ -80,7 +80,6 @@ Nenhum valor real deve ser versionado. O arquivo `.env.example` serve apenas de 
 | `ENTIDADE_NOME` | Nome da entidade usado em relatórios e mensagens. |
 | `ENTIDADE_CNPJ` | CNPJ usado em relatórios. |
 | `ENTIDADE_ENDERECO` | Endereço usado em relatórios. |
-| `ENTIDADE_TELEFONE` | Telefone usado em relatórios. |
 | `ENTIDADE_EMAIL` | E-mail usado em relatórios. |
 | `ENTIDADE_LOGO` | Caminho da logo usada nos relatórios. Padrão: `static/img/logo_equipe_relatorio.png`. |
 | `WHATSAPP_MENSAGEM_ANIVERSARIO` | Texto do link de WhatsApp. Aceita `{nome}` e `{entidade}`. |

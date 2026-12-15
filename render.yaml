@@ -95,8 +95,6 @@ services:
         value: 31.493.142/0001-61
       - key: ENTIDADE_ENDERECO
         value: Rua Lapa, 233, Centro, Apucarana - PR, CEP 86800-310
-      - key: ENTIDADE_TELEFONE
-        value: (43) 99161-3506
       - key: ENTIDADE_EMAIL
         value: ""
       - key: ENTIDADE_LOGO

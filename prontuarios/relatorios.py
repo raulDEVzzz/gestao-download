@@ -43,7 +43,6 @@ def _dados_entidade():
         for rotulo, valor in [
             ('CNPJ', settings.ENTIDADE_CNPJ),
             ('Endereço', settings.ENTIDADE_ENDERECO),
-            ('Telefone', settings.ENTIDADE_TELEFONE),
             ('E-mail', settings.ENTIDADE_EMAIL),
         ]
         if valor
