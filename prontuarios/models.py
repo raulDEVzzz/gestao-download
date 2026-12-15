@@ -111,11 +111,13 @@ class VersaoProntuario(models.Model):
     ACAO_EDICAO = 'edicao'
     ACAO_ANEXO_ADICIONADO = 'anexo_adicionado'
     ACAO_ANEXO_REMOVIDO = 'anexo_removido'
+    ACAO_RESTAURACAO = 'restauracao'
     ACAO_CHOICES = [
         (ACAO_CRIACAO, 'Criação'),
         (ACAO_EDICAO, 'Edição'),
         (ACAO_ANEXO_ADICIONADO, 'Anexo adicionado'),
         (ACAO_ANEXO_REMOVIDO, 'Anexo removido'),
+        (ACAO_RESTAURACAO, 'Restauração'),
     ]
 
     prontuario = models.ForeignKey(

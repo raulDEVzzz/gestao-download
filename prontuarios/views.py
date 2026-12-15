@@ -9,10 +9,11 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.utils import timezone
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 from .models import AnexoProntuario, Prontuario, VersaoProntuario
-from .auditoria import registrar_versao, retrato
-from .forms import AnexoProntuarioForm, ProntuarioForm
+from .auditoria import aplicar_retrato, registrar_versao, retrato
+from .forms import AnexoProntuarioForm, ProntuarioForm, RestaurarVersaoForm
 from pacientes.permissoes import (
     exigir_escrita_prontuarios,
     exigir_leitura_prontuarios,
@@ -60,6 +61,23 @@ def _campos_alterados(versao):
         for campo in dict.fromkeys(list(anteriores) + list(novos))
         if campo != 'Anexos' and anteriores.get(campo) != novos.get(campo)
     ]
+
+
+def _diferencas_restauracao(prontuario, versao):
+    """Diferenças entre o estado atual e o estado guardado na versão."""
+    atual = retrato(prontuario)
+    alvo = versao.dados_novos or {}
+    diferencas = []
+    for campo, valor_alvo in alvo.items():
+        if campo in ('Paciente (ID)', 'Profissional responsável (ID)'):
+            continue
+        if atual.get(campo) != valor_alvo:
+            diferencas.append({
+                'campo': campo,
+                'antes': _formatar_valor(atual.get(campo)),
+                'depois': _formatar_valor(valor_alvo),
+            })
+    return diferencas
 
 
 def prontuarios_visiveis(user):
@@ -155,6 +173,7 @@ def detalhe_prontuario(request, pk):
             {'versao': versao, 'alteracoes': _alteracoes(versao)}
             for versao in page_versoes
         ],
+        'versao_atual_id': versoes.first().pk if versoes.exists() else None,
         'form': AnexoProntuarioForm(),
     })
 
@@ -330,6 +349,64 @@ def editar_prontuario(request, pk):
         'paciente': prontuario.paciente,
         'prontuario': prontuario,
         'titulo': 'Editar Registro Clínico',
+    })
+
+
+@login_required
+def restaurar_versao(request, pk, versao_pk):
+    exigir_escrita_prontuarios(request.user)
+    prontuario = get_object_or_404(prontuarios_visiveis(request.user), pk=pk)
+
+    # Mesma permissão da edição: apenas o autor do registro ou admin.
+    if not (request.user == prontuario.profissional or request.user.is_admin()):
+        raise PermissionDenied('Você não tem permissão para restaurar este registro.')
+    versao = get_object_or_404(prontuario.versoes, pk=versao_pk)
+
+    if request.method == 'POST':
+        form = RestaurarVersaoForm(request.POST)
+        if form.is_valid():
+            if not _diferencas_restauracao(prontuario, versao):
+                messages.info(request, 'Este registro já está no estado desta versão.')
+                return redirect('detalhe_prontuario', pk=prontuario.pk)
+            motivo = form.cleaned_data['motivo'].strip()
+            with transaction.atomic():
+                dados_anteriores = retrato(prontuario)
+                aplicar_retrato(prontuario, versao.dados_novos, request.user)
+                nova_versao = registrar_versao(
+                    prontuario=prontuario,
+                    usuario=request.user,
+                    acao=VersaoProntuario.ACAO_RESTAURACAO,
+                    motivo=motivo,
+                    dados_anteriores=dados_anteriores,
+                )
+                registrar_log(
+                    request,
+                    LogAuditoria.ACAO_PRONTUARIO_RESTAURADO,
+                    usuario=request.user,
+                    paciente=prontuario.paciente,
+                    detalhes={
+                        'prontuario_id': prontuario.pk,
+                        'versao_id': nova_versao.pk,
+                        'restaurado_para_versao_id': versao.pk,
+                        'motivo': motivo,
+                        'campos_alterados': _campos_alterados(nova_versao),
+                    },
+                )
+            messages.success(
+                request,
+                'Registro clínico restaurado para a versão selecionada. '
+                'A restauração também ficou registrada no histórico.',
+            )
+            destino = reverse('detalhe_prontuario', args=[prontuario.pk])
+            return redirect(f'{destino}#versao-{nova_versao.pk}')
+    else:
+        form = RestaurarVersaoForm()
+
+    return render(request, 'prontuarios/restaurar_versao.html', {
+        'prontuario': prontuario,
+        'versao': versao,
+        'diferencas': _diferencas_restauracao(prontuario, versao),
+        'form': form,
     })
 
 

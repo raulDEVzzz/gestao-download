@@ -226,6 +226,15 @@
                         </tbody>
                     </table>
                     {% endif %}
+                    {% if pode_escrever_prontuarios and item.versao.pk != versao_atual_id %}
+                    {% if request.user == prontuario.profissional or request.user.is_admin %}
+                    <div class="mt-2">
+                        <a href="{% url 'restaurar_versao' prontuario.pk item.versao.pk %}" class="btn btn-sm btn-outline-warning">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i> Restaurar esta versão
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% endif %}
                 </div>
                 {% endfor %}
                 {% else %}

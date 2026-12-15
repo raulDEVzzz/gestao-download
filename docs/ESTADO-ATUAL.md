@@ -19,7 +19,7 @@ Este documento resume o que o sistema já faz hoje e as decisões que ainda depe
 - Registro de atendimentos por profissionais vinculados ao paciente, com tipo de consulta, data e hora, queixa, evolução geral, evolução física, cognitiva e comportamental, conduta, próxima consulta e observações.
 - Histórico dos atendimentos da equipe para o mesmo paciente.
 - Cada profissional edita apenas os próprios registros; a administração também pode editar.
-- Toda criação, edição com mudança, envio ou remoção de anexo gera uma versão com autor, data, motivo e dados anteriores.
+- Toda criação, edição com mudança, envio ou remoção de anexo gera uma versão com autor, data, motivo e dados anteriores. Pelo histórico do registro, o autor ou a administração pode restaurar uma versão anterior (campos clínicos e anexos), informando o motivo; a restauração gera uma nova versão e um registro de auditoria, sem apagar o histórico.
 - Anexos em PDF, imagens, arquivos do Word e documentos de texto, com limite de 10 MB por arquivo. Ficam em área privada, com download registrado e remoção sem apagar o histórico.
 - Paciente arquivado não recebe novos atendimentos até ser reativado.
 

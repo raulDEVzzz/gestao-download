@@ -80,6 +80,16 @@ class ProntuarioForm(forms.ModelForm):
         return [campo for campo in self.changed_data if campo != 'motivo_alteracao']
 
 
+class RestaurarVersaoForm(forms.Form):
+    motivo = forms.CharField(
+        label='Motivo da restauração', required=True,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control', 'rows': 3,
+            'placeholder': 'Explique por que você está voltando para esta versão.',
+        }),
+    )
+
+
 class AnexoProntuarioForm(forms.ModelForm):
     motivo = forms.CharField(
         label='Motivo', required=False,
